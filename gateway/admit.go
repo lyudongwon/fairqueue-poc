@@ -3,6 +3,7 @@ package main
 import (
 	"container/list"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"strconv"
@@ -52,6 +53,9 @@ func newAdmitter(mode string) admitter {
 		q.newLifo = os.Getenv("NEW_ORDER") == "lifo"
 		q.ipSplit = os.Getenv("IP_SPLIT") == "1"
 		q.newSplit = os.Getenv("NEW_SPLIT") == "class"
+		q.newRoute = os.Getenv("NEW_SPLIT") == "route"
+		q.tiers = os.Getenv("TIERS") == "1"
+		fmt.Sscan(os.Getenv("GRAD_PAGES"), &q.gradPages)
 		q.anonSplit = os.Getenv("ANON_SPLIT")
 		if q.anonSplit != "" && q.anonSplit != "route" && q.anonSplit != "class" {
 			log.Fatalf("unknown ANON_SPLIT %q (want \"\", route or class)", q.anonSplit)

@@ -110,6 +110,7 @@ class CookieRing:
 
 IPOF = {}  # cookie -> IP it was issued to
 MINT = bool(os.environ.get("MINT"))  # every request: fresh IP, take the bounce cookie, then ask again from that IP
+WALK = bool(os.environ.get("WALK"))  # with MINT: read one cheap page first (a crawler that knows GRAD_PAGES)
 STICKY = bool(os.environ.get("STICKY"))  # each cookie is always used from the IP it was issued to
 
 

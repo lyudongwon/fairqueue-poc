@@ -1,6 +1,7 @@
 package main
 
 import (
+	"container/list"
 	"context"
 	"testing"
 	"time"
@@ -236,5 +237,51 @@ func TestIPBind(t *testing.T) {
 	}
 	if k, _ := q.principalLocked("h", "home", "3.3.3.3"); k != "s:h" { // first use pins
 		t.Fatal(k)
+	}
+}
+
+func TestPageLanes(t *testing.T) {
+	q := newFairQueue(1, time.Hour)
+	q.newRoute, q.tiers, q.gradPages = true, true, 1
+	key := func(s, route string) string { k, _ := q.principalLocked(s, route, "1.1.1.1"); return k }
+	if k := key("v", "commit"); k != "new:commit" {
+		t.Fatal(k)
+	}
+	q.done["v"]++ // one page served
+	if k := key("v", "commit"); k != "walk:commit" || q.tier[k] != 1 {
+		t.Fatal(k, q.tier[k])
+	}
+	q.register("old", 2*time.Hour)
+	if k := key("old", "commit"); k != "s:old" || q.tier[k] != 2 {
+		t.Fatal(k, q.tier[k])
+	}
+}
+
+// A known user is served before a lane whose tier has used more, even if the lane itself is new and cheap.
+func TestTierShareComesFirst(t *testing.T) {
+	q := newFairQueue(0, time.Hour)
+	q.tiers = true
+	add := func(p string, tier int) *fqWaiter {
+		w := &fqWaiter{ch: make(chan struct{}), principal: p, est: 1}
+		q.queues[p] = list.New()
+		q.queues[p].PushBack(w)
+		q.waiting++
+		q.tier[p] = tier
+		return w
+	}
+	lane, known := add("walk:commit", 1), add("s:old", 2)
+	q.tcost = [3]float64{0, 1000, 500}
+	q.cost["s:old"] = 9999
+	q.free = 1
+	q.drainLocked()
+	select {
+	case <-known.ch:
+	default:
+		t.Fatal("known user was not served first")
+	}
+	select {
+	case <-lane.ch:
+		t.Fatal("lane served too")
+	default:
 	}
 }

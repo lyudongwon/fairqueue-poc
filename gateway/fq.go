@@ -51,7 +51,13 @@ type fairQueue struct {
 	waiting       int
 	seq           uint64
 	firstSeen     map[string]time.Time
-	ipBind        bool // IP_BIND=1: a session only counts from the IP it was issued to; elsewhere it shares "moved"
+	ipBind        bool           // IP_BIND=1: a session only counts from the IP it was issued to; elsewhere it shares "moved"
+	newRoute      bool           // NEW_SPLIT=route: first-visitor pool split per page type
+	tiers         bool           // TIERS=1: known / walked-in / new each get an equal share first
+	tier          map[string]int // principal -> 0 new, 1 walked in, 2 known
+	tcost         [3]float64     // upstream ms charged per tier
+	gradPages     int            // GRAD_PAGES=n: leave the first-visitor lanes after n served pages from the same IP
+	done          map[string]int
 	boundIP       map[string]string
 }
 
@@ -85,7 +91,7 @@ func newFairQueue(slots int, probation time.Duration) *fairQueue {
 		free: slots, probation: probation,
 		cost: map[string]float64{}, sessCost: map[string]float64{},
 		sum: map[string]float64{}, n: map[string]float64{},
-		queues: map[string]*list.List{}, firstSeen: map[string]time.Time{}, boundIP: map[string]string{},
+		queues: map[string]*list.List{}, firstSeen: map[string]time.Time{}, boundIP: map[string]string{}, done: map[string]int{}, tier: map[string]int{},
 	}
 }
 
@@ -125,7 +131,10 @@ func (q *fairQueue) principalLocked(session, route, ip string) (key, label strin
 		fs = time.Now()
 		q.firstSeen[session] = fs
 	}
-	if q.probation > 0 && time.Since(fs) < q.probation {
+	if q.probation > 0 && time.Since(fs) < q.probation && !(q.gradPages > 0 && q.done[session] >= q.gradPages) {
+		if q.newRoute { // NEW_SPLIT=route: first-time visitors queue per page type
+			return "new:" + route, "new:" + route
+		}
 		if q.newSplit {
 			k := "new:light"
 			if isHeavyRoute(route) {
@@ -141,7 +150,17 @@ func (q *fairQueue) principalLocked(session, route, ip string) (key, label strin
 		}
 		return "new", "new"
 	}
+	if q.tiers && q.probation > 0 && time.Since(fs) < q.probation { // walked in: identity is still cheap to fake, so split by page type, not by session
+		k := "walk:" + route
+		q.tier[k] = 1
+		return k, k
+	}
 	key = "s:" + session
+	if q.probation > 0 && time.Since(fs) >= q.probation {
+		q.tier[key] = 2
+	} else {
+		q.tier[key] = 1
+	}
 	if _, ok := q.cost[key]; !ok {
 		q.cost[key] = q.sessCost[session] // graduation: keep what it already used
 	}
@@ -186,6 +205,7 @@ func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration),
 			q.inflightHeavy++
 		}
 		q.cost[p] += est
+		q.tcost[q.tier[p]] += est
 		q.mu.Unlock()
 		return q.releaser(p, ri.session, est, heavy), 0, label
 	}
@@ -217,6 +237,7 @@ func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration),
 	select {
 	case <-w.ch: // granted while giving up: refund and pass the slot on
 		q.cost[p] -= est
+		q.tcost[q.tier[p]] -= est
 		if heavy {
 			q.inflightHeavy--
 		}
@@ -234,8 +255,10 @@ func (q *fairQueue) releaser(p, session string, est float64, heavy bool) func(ti
 		a := ms(d)
 		q.mu.Lock()
 		q.cost[p] += a - est
+		q.tcost[q.tier[p]] += a - est
 		if session != "" {
 			q.sessCost[session] += a
+			q.done[session]++
 		}
 		q.sum[p] += a
 		q.n[p]++
@@ -263,6 +286,11 @@ func (q *fairQueue) headLocked(p string, l *list.List) *list.Element {
 // A heavy waiter is not eligible while the heavy cap is reached.
 func (q *fairQueue) drainLocked() {
 	for q.free > 0 {
+		// an idle tier may not save up more than 2 s of credit
+		m := max(q.tcost[0], q.tcost[1], q.tcost[2])
+		for i := range q.tcost {
+			q.tcost[i] = max(q.tcost[i], m-2000)
+		}
 		var bestL *list.List
 		var bestEl *list.Element
 		var bestW *fqWaiter
@@ -273,6 +301,12 @@ func (q *fairQueue) drainLocked() {
 			el := q.headLocked(p, l)
 			w := el.Value.(*fqWaiter)
 			if w.heavy && q.heavyBlockedLocked() {
+				continue
+			}
+			if q.tiers && bestW != nil && q.tier[p] != q.tier[bestW.principal] {
+				if q.tcost[q.tier[p]] < q.tcost[q.tier[bestW.principal]] {
+					bestL, bestEl, bestW = l, el, w
+				}
 				continue
 			}
 			if bestW == nil || q.cost[p] < q.cost[bestW.principal] ||
@@ -290,6 +324,7 @@ func (q *fairQueue) drainLocked() {
 			q.inflightHeavy++
 		}
 		q.cost[bestW.principal] += bestW.est
+		q.tcost[q.tier[bestW.principal]] += bestW.est
 		close(bestW.ch)
 	}
 }

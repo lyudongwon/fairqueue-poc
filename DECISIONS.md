@@ -171,3 +171,28 @@ Both modes run under the S4/S5/S6 crawler conditions (rotating / cookie-keeper /
   - Real users who change network (Wi-Fi to mobile) land in `moved` until they get a new cookie. Not measured.
 - New crawler switches: `MINT=1` takes a fresh IP and a fresh bounce cookie for every request, `STICKY=1` uses each farmed cookie only from its own IP, `LIGHT=1` skips blame and compare.
 - **Not a fix for a farm with real IPs**: in a quick run, 100 cookies each on its own fixed IP still pushed human p95 past 30 s.
+
+## Page lanes (NEW_SPLIT=route, GRAD_PAGES, TIERS)
+Idea: do not try to tell crawlers from people. Limit how far the damage spreads.
+- `NEW_SPLIT=route`: first-time visitors queue per page type (`new:commit`, `new:home`, ...).
+- `GRAD_PAGES=n`: after n served pages from the same IP a visitor leaves those lanes.
+- `TIERS=1`: three tiers get equal shares of upstream time first: new, walked in (served n pages, still in probation), known (past probation). Walked-in visitors are also split per page type (`walk:commit`), because their identity is still cheap to fake. Only known sessions are queued one by one.
+  - Splitting walked-in visitors per session was tried first and failed (28 of 166 human requests): one-off crawler identities always looked cheaper than a person on their third page.
+- `WALK=1` (with `MINT=1`) is the crawler that knows the rule and reads one cheap page first.
+
+Quick runs, human p95. They are **not comparable with S0-S26**: a Linux VM without Docker, 12 s warmup + 50 s measure, C=50, PROBATION_S=30, mostly one run each, raw logs not kept here.
+
+| humans | crawler | human p95 |
+|---|---|---|
+| first visit | MINT, before (single `new` pool + bounce + IP_BIND) | 9.6 s |
+| first visit | MINT | 0.83 s |
+| first visit | MINT+WALK (2 seeds) | commit page 13.9 / 16.5 s, other pages 0.4-0.8 s |
+| known (registered as 24 h old) | MINT+WALK | 0.87 s |
+| known (registered as 24 h old) | MINT+WALK, C=200 | 0.84 s |
+
+Limits:
+- Known means only "older than PROBATION_S". A crawler that keeps identities that long becomes known. Not tested, expected to break the known tier (see "A bot can pre-age cookies" above).
+- Known humans are registered by the harness, so recognising real returning users is not tested.
+- Route types are hard-coded for Gitea.
+
+`scripts/stage16.sh` runs these cases with the normal harness (S27-S30). It has not been run yet.

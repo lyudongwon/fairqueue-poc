@@ -49,6 +49,8 @@ services:
       NEW_ORDER: ${NEW_ORDER:-}
       IP_SPLIT: ${IP_SPLIT:-}
       IP_BIND: ${IP_BIND:-}
+      GRAD_PAGES: ${GRAD_PAGES:-0}
+      TIERS: ${TIERS:-}
       BOUNCE_SECRET: ${BOUNCE_SECRET:-fq-poc-secret}
       UPSTREAM: http://gitea:3000
       LOG_PATH: /app/${RUN_DIR:-results/scratch}/raw/gateway.jsonl
@@ -89,6 +91,7 @@ services:
       CRAWLER: ${CRAWLER:-rotating}
       CRAWLER_IPS: ${CRAWLER_IPS:-0}
       MINT: ${MINT:-}
+      WALK: ${WALK:-}
       STICKY: ${STICKY:-}
       LIGHT: ${LIGHT:-}
       FARM_SIZE: ${FARM_SIZE:-100}
