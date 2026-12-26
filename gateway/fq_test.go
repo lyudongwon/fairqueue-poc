@@ -223,3 +223,18 @@ func TestFairQueueCancelWhileWaiting(t *testing.T) {
 		t.Fatalf("free=%d waiting=%d", q.free, q.waiting)
 	}
 }
+
+func TestIPBind(t *testing.T) {
+	q := newFairQueue(1, 0)
+	q.ipBind = true
+	q.bind("a", "1.1.1.1")
+	if k, _ := q.principalLocked("a", "home", "1.1.1.1"); k != "s:a" {
+		t.Fatal(k)
+	}
+	if k, _ := q.principalLocked("a", "home", "2.2.2.2"); k != "moved" {
+		t.Fatal(k)
+	}
+	if k, _ := q.principalLocked("h", "home", "3.3.3.3"); k != "s:h" { // first use pins
+		t.Fatal(k)
+	}
+}

@@ -9,6 +9,7 @@ export RATE_PER_IP=${RATE_PER_IP:-2} BURST_PER_IP=${BURST_PER_IP:-2} GLOBAL_N=${
 export FQ_SLOTS=${FQ_SLOTS:-4} PROBATION_S=${PROBATION_S:-600} HUMAN_COOKIE_AGE_S=${HUMAN_COOKIE_AGE_S:-86400}
 export ANON_SPLIT=${ANON_SPLIT:-} HUMAN_COOKIELESS=${HUMAN_COOKIELESS:-} ANON_ORDER=${ANON_ORDER:-} ANON_HEAVY_CAP=${ANON_HEAVY_CAP:-0}
 export BOUNCE_ADAPTIVE=${BOUNCE_ADAPTIVE:-0} NEW_ORDER=${NEW_ORDER:-} IP_SPLIT=${IP_SPLIT:-} CRAWLER_IPS=${CRAWLER_IPS:-0} NEW_SPLIT=${NEW_SPLIT:-} BOUNCE=${BOUNCE:-} HUMAN_FIRSTVISIT=${HUMAN_FIRSTVISIT:-}
+export IP_BIND=${IP_BIND:-} MINT=${MINT:-} STICKY=${STICKY:-} LIGHT=${LIGHT:-} FARM_SIZE=${FARM_SIZE:-100}
 case "$MODE" in fq-*) export REGISTER_URL=http://gateway:9090/seen ;; *) export REGISTER_URL= ;; esac
 export WARMUP=${WARMUP:-30} DURATION=${DURATION:-180} RATE=${RATE:-3} SEED=$REP
 
@@ -54,7 +55,7 @@ ended=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 cat > "$RUN_DIR/meta.json" <<EOF
 {"run_id": "$RUN_ID", "scenario": "$SCEN", "rep": $REP, "mode": "$MODE", "crawler": "$CRAWLER",
- "c": $C, "gateway_params": {"rate_per_ip": $RATE_PER_IP, "burst_per_ip": $BURST_PER_IP, "global_n": $GLOBAL_N, "anon_n": $ANON_N, "cookie_m": $COOKIE_M, "fq_slots": $FQ_SLOTS, "probation_s": $PROBATION_S, "human_cookie_age_s": $HUMAN_COOKIE_AGE_S, "anon_split": "$ANON_SPLIT", "anon_order": "$ANON_ORDER", "anon_heavy_cap": $ANON_HEAVY_CAP, "human_cookieless": "$HUMAN_COOKIELESS", "bounce": "$BOUNCE", "new_split": "$NEW_SPLIT", "new_order": "$NEW_ORDER", "bounce_adaptive": "$BOUNCE_ADAPTIVE", "ip_split": "$IP_SPLIT", "crawler_ips": "$CRAWLER_IPS", "human_firstvisit": "$HUMAN_FIRSTVISIT"},
+ "c": $C, "gateway_params": {"rate_per_ip": $RATE_PER_IP, "burst_per_ip": $BURST_PER_IP, "global_n": $GLOBAL_N, "anon_n": $ANON_N, "cookie_m": $COOKIE_M, "fq_slots": $FQ_SLOTS, "probation_s": $PROBATION_S, "human_cookie_age_s": $HUMAN_COOKIE_AGE_S, "anon_split": "$ANON_SPLIT", "anon_order": "$ANON_ORDER", "anon_heavy_cap": $ANON_HEAVY_CAP, "human_cookieless": "$HUMAN_COOKIELESS", "bounce": "$BOUNCE", "new_split": "$NEW_SPLIT", "new_order": "$NEW_ORDER", "bounce_adaptive": "$BOUNCE_ADAPTIVE", "ip_split": "$IP_SPLIT", "crawler_ips": "$CRAWLER_IPS", "human_firstvisit": "$HUMAN_FIRSTVISIT", "ip_bind": "$IP_BIND", "mint": "$MINT", "sticky": "$STICKY", "light": "$LIGHT", "farm_size": "$FARM_SIZE"},
  "warmup_s": $WARMUP, "duration_s": $DURATION, "human_rate": $RATE, "seed": $SEED,
  "git": "$(git rev-parse --short HEAD)",
  "started": "$started", "ended": "$ended", "status": "$status"}

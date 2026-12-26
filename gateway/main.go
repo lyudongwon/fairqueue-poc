@@ -124,6 +124,9 @@ func main() {
 	done := startLogger(getenv("LOG_PATH", "/dev/stdout"), logs)
 	adm := newAdmitter(mode)
 	bnc := newBouncer()
+	if q, ok := adm.(*fairQueue); ok && q.ipBind {
+		bnc.onMint = q.bind
+	}
 
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	proxy.Transport = &http.Transport{MaxIdleConns: 4096, MaxIdleConnsPerHost: 4096, IdleConnTimeout: 90 * time.Second, DisableCompression: true}
@@ -133,6 +136,9 @@ func main() {
 		for _, c := range resp.Cookies() {
 			if c.Name == sessionCookie {
 				e.newSession = true
+				if q, ok := adm.(*fairQueue); ok && q.ipBind {
+					q.bind(c.Value, clientIP(resp.Request))
+				}
 			}
 		}
 		return nil

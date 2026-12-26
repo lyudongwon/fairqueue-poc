@@ -164,3 +164,10 @@ Both modes run under the S4/S5/S6 crawler conditions (rotating / cookie-keeper /
 - Crawler workers are closed-loop (C concurrent workers, 30 s timeout). Requests still in flight at the run deadline are cut and recorded as `cut`.
 - naive/rotating crawlers do not store cookies. Each request uses an empty cookie jar and the Cookie header is removed.
 - rotating crawler IPs are drawn at random from outside 10.0.0.0/24, so they never overlap the human IP range.
+
+## IP-bound sessions (IP_BIND=1)
+- A session counts as its own principal only from the IP it was issued to (upstream `Set-Cookie` or our bounce cookie; otherwise first use pins it). From any other IP it goes to one shared principal, `moved`.
+  - Aimed at the cookie farm (100 cookies replayed from rotating IPs), which broke `fq-cost`.
+  - Real users who change network (Wi-Fi to mobile) land in `moved` until they get a new cookie. Not measured.
+- New crawler switches: `MINT=1` takes a fresh IP and a fresh bounce cookie for every request, `STICKY=1` uses each farmed cookie only from its own IP, `LIGHT=1` skips blame and compare.
+- **Not a fix for a farm with real IPs**: in a quick run, 100 cookies each on its own fixed IP still pushed human p95 past 30 s.

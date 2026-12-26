@@ -51,6 +51,8 @@ type fairQueue struct {
 	waiting       int
 	seq           uint64
 	firstSeen     map[string]time.Time
+	ipBind        bool // IP_BIND=1: a session only counts from the IP it was issued to; elsewhere it shares "moved"
+	boundIP       map[string]string
 }
 
 // anonKey names the principal of a cookieless request.
@@ -83,13 +85,22 @@ func newFairQueue(slots int, probation time.Duration) *fairQueue {
 		free: slots, probation: probation,
 		cost: map[string]float64{}, sessCost: map[string]float64{},
 		sum: map[string]float64{}, n: map[string]float64{},
-		queues: map[string]*list.List{}, firstSeen: map[string]time.Time{},
+		queues: map[string]*list.List{}, firstSeen: map[string]time.Time{}, boundIP: map[string]string{},
 	}
 }
 
 func (q *fairQueue) register(session string, age time.Duration) {
 	q.mu.Lock()
 	q.firstSeen[session] = time.Now().Add(-age)
+	q.mu.Unlock()
+}
+
+// bind remembers the IP a session was issued to (first call wins).
+func (q *fairQueue) bind(session, ip string) {
+	q.mu.Lock()
+	if _, ok := q.boundIP[session]; !ok {
+		q.boundIP[session] = ip
+	}
 	q.mu.Unlock()
 }
 
@@ -101,6 +112,13 @@ func (q *fairQueue) principalLocked(session, route, ip string) (key, label strin
 			k += "@" + ip
 		}
 		return k, k
+	}
+	if q.ipBind {
+		if b, ok := q.boundIP[session]; !ok {
+			q.boundIP[session] = ip
+		} else if b != ip {
+			return "moved", "moved"
+		}
 	}
 	fs, ok := q.firstSeen[session]
 	if !ok {

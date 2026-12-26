@@ -34,6 +34,7 @@ type bouncer struct {
 	// (and for 10 s after), so cookie-accepting crawlers are not pushed into the shared probation pool.
 	adaptive int
 	until    atomic.Int64
+	onMint   func(id, ip string) // IP_BIND: remember the IP a cookie was issued to
 }
 
 type backlogger interface{ anonBacklog() int }
@@ -133,8 +134,12 @@ func exempt(r *http.Request) bool {
 
 // bounce answers r with a 302 to the same URL and a freshly signed cookie.
 func (b *bouncer) bounce(w http.ResponseWriter, r *http.Request, now time.Time) {
+	tok := b.mint(now)
+	if b.onMint != nil {
+		b.onMint(strings.SplitN(tok, ".", 2)[0], clientIP(r))
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: sidCookie, Value: b.mint(now), Path: "/", HttpOnly: true,
+		Name: sidCookie, Value: tok, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(b.maxAge.Seconds()),
 	})
 	http.Redirect(w, r, r.URL.RequestURI(), http.StatusFound)

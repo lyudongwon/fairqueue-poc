@@ -48,6 +48,7 @@ services:
       NEW_SPLIT: ${NEW_SPLIT:-}
       NEW_ORDER: ${NEW_ORDER:-}
       IP_SPLIT: ${IP_SPLIT:-}
+      IP_BIND: ${IP_BIND:-}
       BOUNCE_SECRET: ${BOUNCE_SECRET:-fq-poc-secret}
       UPSTREAM: http://gitea:3000
       LOG_PATH: /app/${RUN_DIR:-results/scratch}/raw/gateway.jsonl
@@ -87,6 +88,10 @@ services:
       RUN_DIR: /app/${RUN_DIR:-results/scratch}
       CRAWLER: ${CRAWLER:-rotating}
       CRAWLER_IPS: ${CRAWLER_IPS:-0}
+      MINT: ${MINT:-}
+      STICKY: ${STICKY:-}
+      LIGHT: ${LIGHT:-}
+      FARM_SIZE: ${FARM_SIZE:-100}
       C: ${C:-10}
       WARMUP: ${WARMUP:-30}
       DURATION: ${DURATION:-180}

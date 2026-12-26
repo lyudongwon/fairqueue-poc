@@ -61,6 +61,7 @@ func newAdmitter(mode string) admitter {
 			log.Fatalf("unknown ANON_ORDER %q (want \"\", fifo or lifo)", q.anonOrder)
 		}
 		q.heavyCap = envInt("ANON_HEAVY_CAP", 0)
+		q.ipBind = os.Getenv("IP_BIND") == "1"
 		if q.heavyCap > 0 && q.anonSplit == "" {
 			log.Fatalf("ANON_HEAVY_CAP=%d needs ANON_SPLIT=route or class", q.heavyCap)
 		}

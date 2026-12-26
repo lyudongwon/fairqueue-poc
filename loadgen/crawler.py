@@ -31,6 +31,8 @@ DURATION = float(os.environ.get("DURATION", "180"))
 TIMEOUT = float(os.environ.get("CRAWLER_TIMEOUT", "30"))
 SEED = int(os.environ.get("SEED", "1"))
 MIX = {"commit": 50, "blame": 25, "src": 15, "compare": 10}
+if os.environ.get("LIGHT"):  # only cheap-looking pages, no blame/compare
+    MIX = {"commit": 50, "src": 15}
 NAIVE_IP = "198.51.100.7"
 COOKIE_KINDS = {"cookie-keeper": 1, "cookie-farm": int(os.environ.get("FARM_SIZE", "100"))}
 COOKIE_URL = "/poc/redis"  # cheap page used only to obtain cookies
@@ -106,13 +108,19 @@ class CookieRing:
         return v
 
 
+IPOF = {}  # cookie -> IP it was issued to
+MINT = bool(os.environ.get("MINT"))  # every request: fresh IP, take the bounce cookie, then ask again from that IP
+STICKY = bool(os.environ.get("STICKY"))  # each cookie is always used from the IP it was issued to
+
+
 async def obtain_cookies(client, n, rng):
     """Fetch n fresh sessions through the gateway (they queue in the anon pool like any first visit)."""
     out, attempts = [], 0
     while len(out) < n and attempts < n * 5:
         attempts += 1
         try:
-            r = await client.get(COOKIE_URL, headers={"X-Forwarded-For": rand_ip(rng)})
+            ip0 = rand_ip(rng)
+            r = await client.get(COOKIE_URL, headers={"X-Forwarded-For": ip0})
         except httpx.HTTPError:
             continue
         m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
@@ -122,6 +130,7 @@ async def obtain_cookies(client, n, rng):
         v = r.cookies.get("i_like_gitea")
         if r.status_code == 200 and v:
             out.append(f"i_like_gitea={v}")
+            IPOF[out[-1]] = ip0
     if len(out) < n:
         raise SystemExit(f"obtained only {len(out)}/{n} cookies")
     return out
@@ -135,11 +144,19 @@ async def worker(client, pools, rng, t0, deadline, rows, ring):
         cookie = ring.next()
         if cookie:
             headers["Cookie"] = cookie
+            if STICKY:
+                ip = headers["X-Forwarded-For"] = IPOF[cookie]
         start = time.monotonic()
         status = ""
         try:
             r = await asyncio.wait_for(client.get(url, headers=headers),
                                        timeout=max(0.1, deadline - start))
+            if MINT and r.status_code == 302:
+                m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
+                headers["Cookie"] = f"fq_sid={m.group(1)}"
+                for u in ([COOKIE_URL, url] if WALK else [url]):
+                    r = await asyncio.wait_for(client.get(u, headers=headers),
+                                               timeout=max(0.1, deadline - time.monotonic()))
             status = r.status_code
             await r.aclose()
             if status in (429, 503):  # honour Retry-After like a polite-enough crawler
