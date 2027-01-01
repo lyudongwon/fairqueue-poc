@@ -75,6 +75,9 @@ services:
       HUMAN_COOKIE_AGE_S: ${HUMAN_COOKIE_AGE_S:-86400}
       HUMAN_COOKIELESS: ${HUMAN_COOKIELESS:-}
       HUMAN_FIRSTVISIT: ${HUMAN_FIRSTVISIT:-}
+      HUMAN_KNOWN: ${HUMAN_KNOWN:-0}
+      HUMAN_KEEP: ${HUMAN_KEEP:-1}
+      HUMAN_POP: ${HUMAN_POP:-}
     volumes:
       - ./:/app
     profiles: ["run"]
@@ -95,6 +98,8 @@ services:
       STICKY: ${STICKY:-}
       LIGHT: ${LIGHT:-}
       FARM_SIZE: ${FARM_SIZE:-100}
+      MIXED: ${MIXED:-rotating,cookie-farm,mint}
+      SHIFT: ${SHIFT:-rotating@0,cookie-farm@90,mint@150}
       C: ${C:-10}
       WARMUP: ${WARMUP:-30}
       DURATION: ${DURATION:-180}

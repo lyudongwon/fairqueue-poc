@@ -6,6 +6,9 @@ CRAWLER:
   cookie-keeper  rotating XFF + ONE session cookie obtained once via the gateway, shared by all workers
   cookie-farm    rotating XFF + FARM_SIZE (100) cookies obtained up front via the gateway, round-robin per request
 Cookies are sent as a fixed Cookie header; the jar never stores anything.
+  mixed     a third of the workers each: rotating (never keeps a cookie), cookie-farm, mint
+  shift     all workers change kind during the run: SHIFT="rotating@0,cookie-farm@90,mint@150" (seconds from start)
+Kinds used inside mixed/shift also include mint (fresh IP + cookie per request) and walk (mint + one cheap page first).
 On 429/503 a worker sleeps Retry-After (1 s) before its next request.
 URL mix (see DECISIONS.md): commit 50 / blame 25 / src 15 / compare 10.
 Each type's pool is shuffled once per run and consumed without replacement
@@ -14,6 +17,7 @@ Each type's pool is shuffled once per run and consumed without replacement
 import asyncio
 import csv
 import http.cookiejar
+import json
 import os
 import random
 import re
@@ -86,12 +90,26 @@ def rand_ip_any(rng):
             return f"{a}.{rng.randint(0, 255)}.{rng.randint(0, 255)}.{rng.randint(1, 254)}"
 
 
-def xff_for(rng):
-    if KIND == "naive":
-        return NAIVE_IP
-    if KIND == "rotating" or KIND in COOKIE_KINDS:
-        return rand_ip(rng)
-    raise SystemExit(f"unknown CRAWLER {KIND}")
+MIXED = os.environ.get("MIXED", "rotating,cookie-farm,mint").split(",")
+SHIFT = [(k, float(s)) for k, s in (p.split("@") for p in os.environ.get("SHIFT", "rotating@0,cookie-farm@90,mint@150").split(","))]
+KINDS = {"naive", "rotating", "mint", "walk", *COOKIE_KINDS}
+
+
+def used_kinds():
+    ks = MIXED if KIND == "mixed" else [k for k, _ in SHIFT] if KIND == "shift" else [KIND]
+    for k in ks:
+        if k not in KINDS:
+            raise SystemExit(f"unknown CRAWLER kind {k}")
+    return ks
+
+
+def kind_now(i, t):
+    """Kind of worker i at t seconds into the run."""
+    if KIND == "mixed":
+        return MIXED[i % len(MIXED)]
+    if KIND == "shift":
+        return [k for k, s in SHIFT if s <= t][-1]
+    return KIND
 
 
 class CookieRing:
@@ -127,6 +145,7 @@ async def obtain_cookies(client, n, rng):
         m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
         if m:  # gateway bounce (BOUNCE=1): the 302 itself carries the cookie
             out.append(f"fq_sid={m.group(1)}")
+            IPOF[out[-1]] = ip0
             continue
         v = r.cookies.get("i_like_gitea")
         if r.status_code == 200 and v:
@@ -137,12 +156,14 @@ async def obtain_cookies(client, n, rng):
     return out
 
 
-async def worker(client, pools, rng, t0, deadline, rows, ring):
+async def worker(i, client, pools, rng, t0, deadline, rows, rings):
     while time.monotonic() < deadline:
         route, url = pools.next()
-        ip = xff_for(rng)
+        kind = kind_now(i, time.monotonic() - t0)
+        ip = NAIVE_IP if kind == "naive" else rand_ip(rng)
+        mint, walk = MINT or kind in ("mint", "walk"), WALK or kind == "walk"
         headers = {"X-Forwarded-For": ip}
-        cookie = ring.next()
+        cookie = rings[kind].next() if kind in rings else None
         if cookie:
             headers["Cookie"] = cookie
             if STICKY:
@@ -152,10 +173,10 @@ async def worker(client, pools, rng, t0, deadline, rows, ring):
         try:
             r = await asyncio.wait_for(client.get(url, headers=headers),
                                        timeout=max(0.1, deadline - start))
-            if MINT and r.status_code == 302:
+            if mint and r.status_code == 302:
                 m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
                 headers["Cookie"] = f"fq_sid={m.group(1)}"
-                for u in ([COOKIE_URL, url] if WALK else [url]):
+                for u in ([COOKIE_URL, url] if walk else [url]):
                     r = await asyncio.wait_for(client.get(u, headers=headers),
                                                timeout=max(0.1, deadline - time.monotonic()))
             status = r.status_code
@@ -170,7 +191,7 @@ async def worker(client, pools, rng, t0, deadline, rows, ring):
             status = f"error:{type(e).__name__}"
         end = time.monotonic()
         rows.append((round(start - t0, 3), round(start + WALL_OFFSET, 3), route, ip, status,
-                     round((end - start) * 1000, 1)))
+                     round((end - start) * 1000, 1), kind))
 
 
 async def main():
@@ -183,18 +204,22 @@ async def main():
         headers={"User-Agent": f"crawler-sim/{KIND}"})
     t0 = time.monotonic()
     deadline = t0 + WARMUP + DURATION
-    ring = CookieRing([])
-    if KIND in COOKIE_KINDS:  # done inside warmup, counted against it
-        ring = CookieRing(await obtain_cookies(client, COOKIE_KINDS[KIND], rng))
-        print(f"obtained {len(ring.values)} cookies in {time.monotonic() - t0:.1f}s", flush=True)
+    rings = {}
+    for k in dict.fromkeys(used_kinds()):
+        if k in COOKIE_KINDS:  # done inside warmup, before any load, counted against it
+            rings[k] = CookieRing(await obtain_cookies(client, COOKIE_KINDS[k], rng))
+            print(f"obtained {len(rings[k].values)} {k} cookies in {time.monotonic() - t0:.1f}s", flush=True)
+    if KIND == "shift":
+        with open(os.path.join(RUN_DIR, "phases.json"), "w") as f:
+            json.dump([{"kind": k, "t_s": s, "wall": round(t0 + s + WALL_OFFSET, 3)} for k, s in SHIFT], f)
     rows = []
-    await asyncio.gather(*(worker(client, pools, random.Random(rng.random()), t0, deadline, rows, ring)
-                           for _ in range(C)))
+    await asyncio.gather(*(worker(i, client, pools, random.Random(rng.random()), t0, deadline, rows, rings)
+                           for i in range(C)))
     await client.aclose()
     os.makedirs(os.path.join(RUN_DIR, "raw"), exist_ok=True)
     with open(os.path.join(RUN_DIR, "raw", "crawler.csv"), "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["t_s", "start_wall", "route", "ip", "status", "latency_ms"])
+        w.writerow(["t_s", "start_wall", "route", "ip", "status", "latency_ms", "kind"])
         w.writerows(sorted(rows, key=lambda r: r[0]))
     ok = sum(1 for r in rows if r[4] == 200 and r[0] >= WARMUP)
     print(f"crawler {KIND} C={C}: {len(rows)} requests, measure 2xx={ok} ({ok / DURATION:.2f}/s), "

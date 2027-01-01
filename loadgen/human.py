@@ -31,6 +31,9 @@ REGISTER_URL = os.environ.get("REGISTER_URL", "")  # gateway /seen endpoint (fq 
 COOKIE_AGE_S = int(os.environ.get("HUMAN_COOKIE_AGE_S", "86400"))
 COOKIELESS = os.environ.get("HUMAN_COOKIELESS", "") not in ("", "0")  # never store or send a cookie (first-visit users)
 FIRSTVISIT = os.environ.get("HUMAN_FIRSTVISIT", "") not in ("", "0")  # every 4-step visit is a brand-new visitor with no cookie
+KNOWN = int(os.environ.get("HUMAN_KNOWN", "0"))  # with FIRSTVISIT: the first KNOWN users are regulars with a registered cookie, the rest first-time visitors
+KEEP = os.environ.get("HUMAN_KEEP", "1") not in ("", "0")  # first visitors keep cookies from any response; 0 = old behaviour (302 only)
+POP = os.environ.get("HUMAN_POP", "")  # "" = old page choice; else % of page views that go to urlpool/popular.txt
 SID = "fq_sid"  # the gateway's bounce cookie (BOUNCE=1); handled by hand because the jar drops dotless hosts
 CYCLE = ["home", "src", "commits", "commit"]
 WALL_OFFSET = time.time() - time.monotonic()
@@ -44,56 +47,81 @@ def load(name):
 class User:
     def __init__(self, idx, rng, pools):
         self.idx, self.rng, self.pools, self.step = idx, rng, pools, 0
-        self.sids = {}  # visitor generation -> fq_sid value
+        self.sids = {}  # visitor generation -> {cookie name: value}, dropped with the visitor after its 4 pages
         self.client = httpx.AsyncClient(
             base_url=BASE, timeout=TIMEOUT, follow_redirects=False,
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=50),
             headers={"X-Forwarded-For": f"10.0.0.{idx + 1}", "User-Agent": f"human-sim/{idx + 1}"})
-        if COOKIELESS or FIRSTVISIT:  # a human with no session cookie: indistinguishable from a cookieless crawler by identity
+        self.first = FIRSTVISIT and idx >= KNOWN
+        if COOKIELESS or self.first:  # a human with no session cookie: indistinguishable from a cookieless crawler by identity
             self.client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
 
     def next_url(self):
         route = CYCLE[self.step % len(CYCLE)]
         gen = self.step // len(CYCLE)  # a new visitor every full cycle
         self.step += 1
+        if POP:
+            if self.rng.random() * 100 < float(POP):
+                return route, self.rng.choice(self.pools["popular"][route]), gen
+            if route == "home":  # only one repo here: a unique query stands for the front page of another, unpopular repo
+                return route, f"{self.pools['home'][0]}?u={self.rng.getrandbits(48):x}", gen
+            return route, self.rng.choice(self.pools["tail"][route]), gen
         if route == "commits":
             return route, self.pools["commits"][0], gen  # page 1
         return route, self.rng.choice(self.pools[route]), gen
 
 
 def sid_header(user, gen):
-    if FIRSTVISIT and gen in user.sids:
-        return {"Cookie": f"{SID}={user.sids[gen]}"}
+    if user.first and gen in user.sids:
+        return {"Cookie": "; ".join(f"{k}={v}" for k, v in user.sids[gen].items())}
     return {}
+
+
+def keep_cookies(user, gen, r, names):
+    """Store the named cookies of this response for the rest of this visitor's pages."""
+    got = False
+    for name in names:
+        m = re.search(name + r"=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
+        if m:
+            user.sids.setdefault(gen, {})[name] = m.group(1)
+            got = True
+    return got
 
 
 async def fire(user, route, url, gen, sched, t0, rows):
     await asyncio.sleep(max(0.0, sched - time.monotonic()))
     send = time.monotonic()
-    cookie_sent = "i_like_gitea=" in user.client.headers.get("Cookie", "") or         any(c.name == "i_like_gitea" for c in user.client.cookies.jar)
-    status, size, err, hops = "", 0, "", 0
+    cookie_sent = bool(user.client.headers.get("Cookie")) or bool(user.first and user.sids.get(gen))
+    status, size, err, hops, cache = "", 0, "", 0, ""
     try:
         r = await user.client.get(url, headers=sid_header(user, gen))
-        while FIRSTVISIT and r.status_code == 302 and hops < 3:  # bounce: take the cookie, ask again
-            m = re.search(SID + r"=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
-            if not m:
+        while user.first and r.status_code == 302 and hops < 3:  # bounce: take the cookie, ask again
+            if not keep_cookies(user, gen, r, [SID]):
                 break
-            user.sids[gen] = m.group(1)
             hops += 1
             r = await user.client.get(r.headers.get("location", url), headers=sid_header(user, gen))
-        status, size = r.status_code, len(r.content)
+        if user.first and KEEP:
+            keep_cookies(user, gen, r, [SID, "i_like_gitea"])
+        status, size, cache = r.status_code, len(r.content), r.headers.get("x-fq-cache", "")
     except httpx.TimeoutException:
         status, err = "timeout", "timeout"
     except httpx.HTTPError as e:
         status, err = "error", type(e).__name__
     end = time.monotonic()
     rows.append({
-        "user": user.idx + 1, "route": route, "url": url,
+        "user": user.idx + 1, "visitor": "first" if user.first else "known", "route": route, "url": url,
         "phase": "warmup" if sched - t0 < WARMUP else "measure",
         "sched_s": round(sched - t0, 4), "sched_wall": round(sched + WALL_OFFSET, 4), "send_lag_ms": round((send - sched) * 1000, 2),
         "latency_ms": round((end - sched) * 1000, 2), "status": status, "bytes": size,
-        "cookie_sent": cookie_sent, "error": err, "hops": hops,
+        "cookie_sent": cookie_sent, "error": err, "hops": hops, "popular": url in user.pools["popular_set"], "cache": cache,
     })
+
+
+async def register(c, u, session):
+    if REGISTER_URL:  # fq modes: tell the gateway this session is long-established
+        rr = await c.post(REGISTER_URL, params={"session": session, "age_s": COOKIE_AGE_S})
+        if rr.status_code != 204:
+            raise SystemExit(f"register failed for user {u.idx + 1}: {rr.status_code}")
 
 
 async def prime(users):
@@ -105,6 +133,15 @@ async def prime(users):
     async with httpx.AsyncClient(timeout=TIMEOUT) as c:
         for u in users:
             c.cookies.clear()
+            if KNOWN:  # with BOUNCE=1 the gateway's own cookie is the session
+                r = await c.get(BASE + u.pools["home"][0], headers={"X-Forwarded-For": u.client.headers["X-Forwarded-For"]})
+                m = re.search(SID + r"=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
+                if r.status_code == 302 and m:
+                    u.client.headers["Cookie"] = f"{SID}={m.group(1)}"
+                    u.client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
+                    await register(c, u, m.group(1).split(".")[0])
+                    continue
+                c.cookies.clear()
             r = await c.get(PRIME_URL)
             val = r.cookies.get("i_like_gitea")
             if not val:
@@ -114,18 +151,19 @@ async def prime(users):
             # matching for dotless names like "gateway" would otherwise drop it).
             u.client.headers["Cookie"] = f"i_like_gitea={val}"
             u.client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
-            if REGISTER_URL:  # fq modes: tell the gateway this session is long-established
-                rr = await c.post(REGISTER_URL, params={"session": val, "age_s": COOKIE_AGE_S})
-                if rr.status_code != 204:
-                    raise SystemExit(f"register failed for user {u.idx + 1}: {rr.status_code}")
+            await register(c, u, val)
 
 
 async def main():
     rng = random.Random(SEED)
     pools = {k: load(k) for k in ("home", "src", "commits", "commit")}
+    popular = set(load("popular"))
+    pools["popular_set"] = popular
+    pools["popular"] = {k: [u for u in pools[k] if u in popular] for k in CYCLE}
+    pools["tail"] = {k: [u for u in pools[k] if u not in popular] for k in CYCLE}
     users = [User(i, random.Random(SEED * 1000 + i), pools) for i in range(USERS)]
-    if PRIME_URL and not COOKIELESS and not FIRSTVISIT:
-        await prime(users)
+    if PRIME_URL and not COOKIELESS:
+        await prime([u for u in users if not u.first])
     total = WARMUP + DURATION
     t0 = time.monotonic() + 0.5
     rows, tasks, t = [], [], 0.0

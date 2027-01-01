@@ -131,6 +131,12 @@ def main(run_dir):
     out["human"] = lat_stats(m)
     out["human_by_route"] = {rt: lat_stats([r for r in m if r["route"] == rt])
                              for rt in ("home", "src", "commits", "commit")}
+    for col in ("visitor", "popular", "cache"):  # columns added in step 2 of EXPERIMENT_PLAN.md
+        if m and col in m[0]:
+            out[f"human_by_{col}"] = {v or "-": lat_stats([r for r in m if r[col] == v]) for v in sorted({r[col] for r in m})}
+    if m and "visitor" in m[0]:
+        out["human_by_visitor_route"] = {f"{v}/{rt}": lat_stats([r for r in m if r["visitor"] == v and r["route"] == rt])
+                                         for v in sorted({r["visitor"] for r in m}) for rt in ("home", "src", "commits", "commit")}
     out["human_send_lag_p99_ms"] = pct([float(r["send_lag_ms"]) for r in m], .99)
 
     # Gateway log: new sessions over time, per-client-type counts.
@@ -185,6 +191,9 @@ def main(run_dir):
             "requests_measure": len(cr),
             "ok_rps": round(sum(1 for r in cr if r["status"] == "200") / dur, 2),
             "status": {s: sum(1 for r in cr if r["status"] == s) for s in sorted({r["status"] for r in cr})},
+            "status_by_kind": {k: {s: sum(1 for r in cr if r.get("kind") == k and r["status"] == s)
+                                   for s in sorted({r["status"] for r in cr if r.get("kind") == k})}
+                               for k in sorted({r.get("kind") or "-" for r in cr})},
         }
 
     # Monitor: gitea resource usage during the measure window.
