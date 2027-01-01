@@ -6,8 +6,8 @@ CRAWLER:
   cookie-keeper  rotating XFF + ONE session cookie obtained once via the gateway, shared by all workers
   cookie-farm    rotating XFF + FARM_SIZE (100) cookies obtained up front via the gateway, round-robin per request
 Cookies are sent as a fixed Cookie header; the jar never stores anything.
-  mixed     a third of the workers each: rotating (never keeps a cookie), cookie-farm, mint
-  shift     all workers change kind during the run: SHIFT="rotating@0,cookie-farm@90,mint@150" (seconds from start)
+  mixed     a third of the workers each: mint, walk, cookie-farm (a cookie-refusing crawler does no work under BOUNCE=1)
+  shift     all workers change kind during the run: SHIFT="mint@0,cookie-farm@90,walk@150" (seconds from start)
 Kinds used inside mixed/shift also include mint (fresh IP + cookie per request) and walk (mint + one cheap page first).
 On 429/503 a worker sleeps Retry-After (1 s) before its next request.
 URL mix (see DECISIONS.md): commit 50 / blame 25 / src 15 / compare 10.
@@ -92,8 +92,8 @@ def rand_ip_any(rng):
             return f"{a}.{rng.randint(0, 255)}.{rng.randint(0, 255)}.{rng.randint(1, 254)}"
 
 
-MIXED = os.environ.get("MIXED", "rotating,cookie-farm,mint").split(",")
-SHIFT = [(k, float(s)) for k, s in (p.split("@") for p in os.environ.get("SHIFT", "rotating@0,cookie-farm@90,mint@150").split(","))]
+MIXED = os.environ.get("MIXED", "mint,walk,cookie-farm").split(",")
+SHIFT = [(k, float(s)) for k, s in (p.split("@") for p in os.environ.get("SHIFT", "mint@0,cookie-farm@90,walk@150").split(","))]
 KINDS = {"naive", "rotating", "mint", "walk", *COOKIE_KINDS}
 
 

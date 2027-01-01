@@ -109,8 +109,8 @@ services:
       FARM_SIZE: ${FARM_SIZE:-100}
       CRAWLER_SOLVE: ${CRAWLER_SOLVE:-}
       CRAWLER_CORES: ${CRAWLER_CORES:-4}
-      MIXED: ${MIXED:-rotating,cookie-farm,mint}
-      SHIFT: ${SHIFT:-rotating@0,cookie-farm@90,mint@150}
+      MIXED: ${MIXED:-mint,walk,cookie-farm}
+      SHIFT: ${SHIFT:-mint@0,cookie-farm@90,walk@150}
       C: ${C:-10}
       WARMUP: ${WARMUP:-30}
       DURATION: ${DURATION:-180}

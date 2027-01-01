@@ -1,0 +1,198 @@
+{
+  "run_id": "S33_none_none_c0_r2_20270102T043841",
+  "status": "ok",
+  "human": {
+    "n": 549,
+    "p50_ms": 36.0,
+    "p95_ms": 331.3,
+    "p99_ms": 1357.8,
+    "fail_rate": 0.0,
+    "fails_by_status": {}
+  },
+  "human_by_route": {
+    "home": {
+      "n": 137,
+      "p50_ms": 18.1,
+      "p95_ms": 43.8,
+      "p99_ms": 58.5,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "src": {
+      "n": 138,
+      "p50_ms": 32.5,
+      "p95_ms": 348.2,
+      "p99_ms": 377.5,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "commits": {
+      "n": 134,
+      "p50_ms": 54.6,
+      "p95_ms": 84.6,
+      "p99_ms": 115.1,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "commit": {
+      "n": 140,
+      "p50_ms": 99.9,
+      "p95_ms": 1237.8,
+      "p99_ms": 1507.7,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_by_visitor": {
+    "first": {
+      "n": 283,
+      "p50_ms": 39.4,
+      "p95_ms": 347.4,
+      "p99_ms": 1283.7,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known": {
+      "n": 266,
+      "p50_ms": 34.8,
+      "p95_ms": 224.7,
+      "p99_ms": 1316.8,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_by_popular": {
+    "False": {
+      "n": 279,
+      "p50_ms": 33.4,
+      "p95_ms": 275.5,
+      "p99_ms": 473.4,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "True": {
+      "n": 270,
+      "p50_ms": 56.9,
+      "p95_ms": 345.1,
+      "p99_ms": 1478.2,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_by_cache": {
+    "-": {
+      "n": 549,
+      "p50_ms": 36.0,
+      "p95_ms": 331.3,
+      "p99_ms": 1357.8,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_by_visitor_route": {
+    "first/home": {
+      "n": 72,
+      "p50_ms": 17.8,
+      "p95_ms": 33.3,
+      "p99_ms": 42.1,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/src": {
+      "n": 71,
+      "p50_ms": 35.8,
+      "p95_ms": 348.5,
+      "p99_ms": 361.8,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/commits": {
+      "n": 68,
+      "p50_ms": 56.3,
+      "p95_ms": 88.6,
+      "p99_ms": 107.7,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/commit": {
+      "n": 72,
+      "p50_ms": 132.4,
+      "p95_ms": 814.7,
+      "p99_ms": 1502.3,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known/home": {
+      "n": 65,
+      "p50_ms": 18.5,
+      "p95_ms": 55.5,
+      "p99_ms": 59.8,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known/src": {
+      "n": 67,
+      "p50_ms": 30.5,
+      "p95_ms": 223.9,
+      "p99_ms": 425.5,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known/commits": {
+      "n": 66,
+      "p50_ms": 42.2,
+      "p95_ms": 72.5,
+      "p99_ms": 91.7,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known/commit": {
+      "n": 68,
+      "p50_ms": 83.6,
+      "p95_ms": 924.4,
+      "p99_ms": 1507.3,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_send_lag_p99_ms": 2.6,
+  "gateway": {
+    "requests": 629,
+    "human_requests": 628,
+    "crawler_requests": 0,
+    "new_sessions_total": 90,
+    "new_sessions_crawler": 0
+  },
+  "human_gateway": {
+    "wait_p50_ms": 0.0,
+    "wait_p95_ms": 0.0,
+    "upstream_p95_ms": 326.8,
+    "cookie_share": 0.869
+  },
+  "crawler_ok_rps": 0.0,
+  "crawler_work_index": 0.0,
+  "gitea": {
+    "cpu_pct_mean": 28.9,
+    "cpu_pct_p95": 104.9,
+    "psi_cpu_some_mean": 1.4,
+    "mem_start_mb": 93.9,
+    "mem_peak_mb": 214.2,
+    "mem_anon_peak_mb": 212.4,
+    "mem_limit_mb": 2048,
+    "mem_peak_pct": 10.5,
+    "psi_mem_some_max": 0.0,
+    "mem_events_max": 0,
+    "oom_kill": 0,
+    "memory_bottleneck": false
+  },
+  "other_containers": {
+    "gateway": {
+      "cpu_pct_p95": 3.9,
+      "cpu_pct_max": 7.3
+    },
+    "human": {
+      "cpu_pct_p95": 2.5,
+      "cpu_pct_max": 3.6
+    }
+  }
+}

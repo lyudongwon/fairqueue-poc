@@ -1,0 +1,358 @@
+{
+  "run_id": "S39_fq-cost-probation_shift_c50_r1_20270102T051236",
+  "status": "ok",
+  "human": {
+    "n": 558,
+    "p50_ms": 242.6,
+    "p95_ms": 28591.8,
+    "p99_ms": 30007.6,
+    "fail_rate": 0.0484,
+    "fails_by_status": {
+      "timeout": 9,
+      "503": 18
+    }
+  },
+  "human_by_route": {
+    "home": {
+      "n": 139,
+      "p50_ms": 185.7,
+      "p95_ms": 18754.2,
+      "p99_ms": 30007.1,
+      "fail_rate": 0.0432,
+      "fails_by_status": {
+        "timeout": 4,
+        "503": 2
+      }
+    },
+    "src": {
+      "n": 141,
+      "p50_ms": 195.8,
+      "p95_ms": 30003.4,
+      "p99_ms": 30007.2,
+      "fail_rate": 0.0567,
+      "fails_by_status": {
+        "timeout": 2,
+        "503": 6
+      }
+    },
+    "commits": {
+      "n": 139,
+      "p50_ms": 218.0,
+      "p95_ms": 30006.8,
+      "p99_ms": 30008.3,
+      "fail_rate": 0.0576,
+      "fails_by_status": {
+        "timeout": 2,
+        "503": 6
+      }
+    },
+    "commit": {
+      "n": 139,
+      "p50_ms": 447.1,
+      "p95_ms": 27583.1,
+      "p99_ms": 30007.5,
+      "fail_rate": 0.036,
+      "fails_by_status": {
+        "timeout": 1,
+        "503": 4
+      }
+    }
+  },
+  "human_by_visitor": {
+    "first": {
+      "n": 282,
+      "p50_ms": 235.7,
+      "p95_ms": 6549.7,
+      "p99_ms": 20148.6,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known": {
+      "n": 276,
+      "p50_ms": 250.1,
+      "p95_ms": 30007.0,
+      "p99_ms": 30008.0,
+      "fail_rate": 0.0978,
+      "fails_by_status": {
+        "timeout": 9,
+        "503": 18
+      }
+    }
+  },
+  "human_by_popular": {
+    "False": {
+      "n": 257,
+      "p50_ms": 217.5,
+      "p95_ms": 29490.2,
+      "p99_ms": 30007.8,
+      "fail_rate": 0.0506,
+      "fails_by_status": {
+        "timeout": 4,
+        "503": 9
+      }
+    },
+    "True": {
+      "n": 301,
+      "p50_ms": 255.3,
+      "p95_ms": 27486.1,
+      "p99_ms": 30007.4,
+      "fail_rate": 0.0465,
+      "fails_by_status": {
+        "timeout": 5,
+        "503": 9
+      }
+    }
+  },
+  "human_by_cache": {
+    "-": {
+      "n": 558,
+      "p50_ms": 242.6,
+      "p95_ms": 28591.8,
+      "p99_ms": 30007.6,
+      "fail_rate": 0.0484,
+      "fails_by_status": {
+        "timeout": 9,
+        "503": 18
+      }
+    }
+  },
+  "human_by_visitor_route": {
+    "first/home": {
+      "n": 70,
+      "p50_ms": 213.2,
+      "p95_ms": 1161.0,
+      "p99_ms": 2074.3,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/src": {
+      "n": 70,
+      "p50_ms": 174.7,
+      "p95_ms": 1624.2,
+      "p99_ms": 2703.3,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/commits": {
+      "n": 72,
+      "p50_ms": 211.2,
+      "p95_ms": 1057.6,
+      "p99_ms": 1837.0,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "first/commit": {
+      "n": 70,
+      "p50_ms": 647.5,
+      "p95_ms": 18862.0,
+      "p99_ms": 22145.2,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "known/home": {
+      "n": 69,
+      "p50_ms": 176.8,
+      "p95_ms": 30006.5,
+      "p99_ms": 30007.5,
+      "fail_rate": 0.087,
+      "fails_by_status": {
+        "timeout": 4,
+        "503": 2
+      }
+    },
+    "known/src": {
+      "n": 71,
+      "p50_ms": 216.0,
+      "p95_ms": 30005.8,
+      "p99_ms": 30007.6,
+      "fail_rate": 0.1127,
+      "fails_by_status": {
+        "timeout": 2,
+        "503": 6
+      }
+    },
+    "known/commits": {
+      "n": 67,
+      "p50_ms": 243.3,
+      "p95_ms": 30007.3,
+      "p99_ms": 30009.0,
+      "fail_rate": 0.1194,
+      "fails_by_status": {
+        "timeout": 2,
+        "503": 6
+      }
+    },
+    "known/commit": {
+      "n": 69,
+      "p50_ms": 366.0,
+      "p95_ms": 30006.0,
+      "p99_ms": 30007.7,
+      "fail_rate": 0.0725,
+      "fails_by_status": {
+        "timeout": 1,
+        "503": 4
+      }
+    }
+  },
+  "human_send_lag_p99_ms": 2.4,
+  "gateway": {
+    "requests": 12892,
+    "human_requests": 733,
+    "crawler_requests": 12158,
+    "new_sessions_total": 1091,
+    "new_sessions_crawler": 707
+  },
+  "human_gateway": {
+    "wait_p50_ms": 31.5,
+    "wait_p95_ms": 23987.8,
+    "upstream_p95_ms": 558.8,
+    "cookie_share": 0.889
+  },
+  "crawler_ok_rps": 3.92,
+  "crawler_work_index": 0.88,
+  "crawler_gateway": {
+    "requests_measure": 8388,
+    "status": {
+      "200": 706,
+      "302": 7623,
+      "499": 51,
+      "503": 8
+    },
+    "cache_hits": 0,
+    "pow": {
+      "asked": 0,
+      "waited": 0,
+      "solved": 0
+    },
+    "with_cookie": 765,
+    "distinct_ips": 7723,
+    "route_share": {
+      "blame": 0.258,
+      "commit": 0.495,
+      "compare": 0.105,
+      "src": 0.143
+    },
+    "ok_route_share": {
+      "blame": 0.28,
+      "commit": 0.448,
+      "compare": 0.088,
+      "src": 0.184
+    },
+    "ok_upstream_p50_ms": 242.6,
+    "ok_wait_p50_ms": 3269.1,
+    "sessions_created_measure": 707
+  },
+  "slot_occupancy": {
+    "fq": {
+      "slots": 4,
+      "human_share_of_capacity": 0.129,
+      "crawler_share_of_capacity": 0.563,
+      "crawler_share_of_used": 0.813,
+      "human_wait_p50_ms": 23.6,
+      "human_wait_p95_ms": 14797.2,
+      "crawler_wait_p50_ms": 0.0,
+      "crawler_wait_p95_ms": 2228.8,
+      "human_requests": 602,
+      "crawler_requests": 8338
+    }
+  },
+  "principal_costs": {
+    "principals": 119,
+    "human_principals": 10,
+    "human_cost_s": 59.7,
+    "crawler_cost_s": 439.0,
+    "human_cost_per_principal_s": 5.97,
+    "top": [
+      {
+        "principal": "new:blame",
+        "class": "crawler",
+        "requests": 123,
+        "cost_s": 67.5,
+        "share": 0.135
+      },
+      {
+        "principal": "new:compare",
+        "class": "crawler",
+        "requests": 51,
+        "cost_s": 66.1,
+        "share": 0.132
+      },
+      {
+        "principal": "new:commit",
+        "class": "crawler",
+        "requests": 197,
+        "cost_s": 66.0,
+        "share": 0.132
+      },
+      {
+        "principal": "walk:commit",
+        "class": "crawler",
+        "requests": 147,
+        "cost_s": 59.4,
+        "share": 0.119
+      },
+      {
+        "principal": "walk:compare",
+        "class": "crawler",
+        "requests": 16,
+        "cost_s": 43.9,
+        "share": 0.088
+      }
+    ],
+    "crawler_sessions": 436,
+    "crawler_cost_per_session_s": 0.93
+  },
+  "crawler_client": {
+    "requests_measure": 8009,
+    "ok_rps": 3.92,
+    "status": {
+      "200": 706,
+      "302": 7244,
+      "503": 4,
+      "cut": 50,
+      "timeout": 5
+    },
+    "status_by_kind": {
+      "cookie-farm": {
+        "200": 420,
+        "503": 4,
+        "timeout": 5
+      },
+      "mint": {
+        "200": 286,
+        "cut": 50
+      },
+      "rotating": {
+        "302": 7244
+      }
+    }
+  },
+  "gitea": {
+    "cpu_pct_mean": 134.8,
+    "cpu_pct_p95": 195.7,
+    "psi_cpu_some_mean": 16.1,
+    "mem_start_mb": 93.3,
+    "mem_peak_mb": 422.7,
+    "mem_anon_peak_mb": 418.4,
+    "mem_limit_mb": 2048,
+    "mem_peak_pct": 20.6,
+    "psi_mem_some_max": 0.0,
+    "mem_events_max": 0,
+    "oom_kill": 0,
+    "memory_bottleneck": false
+  },
+  "other_containers": {
+    "gateway": {
+      "cpu_pct_p95": 16.3,
+      "cpu_pct_max": 25.5
+    },
+    "human": {
+      "cpu_pct_p95": 2.8,
+      "cpu_pct_max": 4.7
+    },
+    "crawler": {
+      "cpu_pct_p95": 31.1,
+      "cpu_pct_max": 31.8
+    }
+  }
+}
