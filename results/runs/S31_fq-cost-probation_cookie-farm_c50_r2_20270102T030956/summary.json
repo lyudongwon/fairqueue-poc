@@ -1,0 +1,200 @@
+{
+  "run_id": "S31_fq-cost-probation_cookie-farm_c50_r2_20270102T030956",
+  "status": "ok",
+  "human": {
+    "n": 549,
+    "p50_ms": 22457.7,
+    "p95_ms": 30007.8,
+    "p99_ms": 30008.7,
+    "fail_rate": 0.2678,
+    "fails_by_status": {
+      "503": 101,
+      "timeout": 46
+    }
+  },
+  "human_by_route": {
+    "home": {
+      "n": 137,
+      "p50_ms": 24448.7,
+      "p95_ms": 30008.0,
+      "p99_ms": 30008.7,
+      "fail_rate": 0.3285,
+      "fails_by_status": {
+        "503": 33,
+        "timeout": 12
+      }
+    },
+    "src": {
+      "n": 138,
+      "p50_ms": 21692.7,
+      "p95_ms": 30007.5,
+      "p99_ms": 30008.1,
+      "fail_rate": 0.2536,
+      "fails_by_status": {
+        "503": 23,
+        "timeout": 12
+      }
+    },
+    "commits": {
+      "n": 134,
+      "p50_ms": 20937.9,
+      "p95_ms": 30008.0,
+      "p99_ms": 30010.1,
+      "fail_rate": 0.2463,
+      "fails_by_status": {
+        "503": 21,
+        "timeout": 12
+      }
+    },
+    "commit": {
+      "n": 140,
+      "p50_ms": 22366.3,
+      "p95_ms": 30007.6,
+      "p99_ms": 30008.3,
+      "fail_rate": 0.2429,
+      "fails_by_status": {
+        "503": 24,
+        "timeout": 10
+      }
+    }
+  },
+  "human_send_lag_p99_ms": 2.2,
+  "gateway": {
+    "requests": 2161,
+    "human_requests": 623,
+    "crawler_requests": 1537,
+    "new_sessions_total": 100,
+    "new_sessions_crawler": 100
+  },
+  "human_gateway": {
+    "wait_p50_ms": 22329.0,
+    "wait_p95_ms": 30000.8,
+    "upstream_p95_ms": 507.0,
+    "cookie_share": 1.0
+  },
+  "crawler_ok_rps": 5.85,
+  "crawler_work_index": 1.39,
+  "crawler_gateway": {
+    "requests_measure": 1238,
+    "status": {
+      "200": 1053,
+      "499": 54,
+      "503": 131
+    },
+    "with_cookie": 1238,
+    "distinct_ips": 1238,
+    "route_share": {
+      "blame": 0.267,
+      "commit": 0.463,
+      "compare": 0.101,
+      "src": 0.17
+    },
+    "ok_route_share": {
+      "blame": 0.259,
+      "commit": 0.467,
+      "compare": 0.098,
+      "src": 0.176
+    },
+    "ok_upstream_p50_ms": 253.7,
+    "ok_wait_p50_ms": 147.0,
+    "sessions_created_measure": 0
+  },
+  "slot_occupancy": {
+    "fq": {
+      "slots": 4,
+      "human_share_of_capacity": 0.108,
+      "crawler_share_of_capacity": 0.891,
+      "crawler_share_of_used": 0.892,
+      "human_wait_p50_ms": 16462.4,
+      "human_wait_p95_ms": 29231.3,
+      "crawler_wait_p50_ms": 147.0,
+      "crawler_wait_p95_ms": 20622.2,
+      "human_requests": 407,
+      "crawler_requests": 1060
+    }
+  },
+  "principal_costs": {
+    "principals": 110,
+    "human_principals": 10,
+    "human_cost_s": 80.2,
+    "crawler_cost_s": 638.7,
+    "human_cost_per_principal_s": 8.02,
+    "top": [
+      {
+        "principal": "s:ab0b22e2",
+        "class": "crawler",
+        "requests": 12,
+        "cost_s": 13.4,
+        "share": 0.019
+      },
+      {
+        "principal": "s:ec6aa430",
+        "class": "human",
+        "requests": 57,
+        "cost_s": 10.4,
+        "share": 0.014
+      },
+      {
+        "principal": "s:2b349c9b",
+        "class": "crawler",
+        "requests": 13,
+        "cost_s": 10.0,
+        "share": 0.014
+      },
+      {
+        "principal": "s:6097d1c2",
+        "class": "crawler",
+        "requests": 12,
+        "cost_s": 9.9,
+        "share": 0.014
+      },
+      {
+        "principal": "s:bd9730ab",
+        "class": "crawler",
+        "requests": 12,
+        "cost_s": 9.8,
+        "share": 0.014
+      }
+    ],
+    "crawler_sessions": 100,
+    "crawler_cost_per_session_s": 6.39
+  },
+  "crawler_client": {
+    "requests_measure": 1239,
+    "ok_rps": 5.85,
+    "status": {
+      "200": 1053,
+      "503": 69,
+      "cut": 50,
+      "timeout": 67
+    }
+  },
+  "gitea": {
+    "cpu_pct_mean": 185.2,
+    "cpu_pct_p95": 196.3,
+    "psi_cpu_some_mean": 21.5,
+    "mem_start_mb": 95.5,
+    "mem_peak_mb": 394.3,
+    "mem_anon_peak_mb": 388.8,
+    "mem_limit_mb": 2048,
+    "mem_peak_pct": 19.3,
+    "psi_mem_some_max": 0.0,
+    "mem_events_max": 0,
+    "oom_kill": 0,
+    "memory_bottleneck": false
+  },
+  "other_containers": {
+    "gateway": {
+      "cpu_pct_p95": 15.6,
+      "cpu_pct_max": 24.7
+    },
+    "human": {
+      "cpu_pct_p95": 2.0,
+      "cpu_pct_max": 4.6
+    },
+    "crawler": {
+      "cpu_pct_p95": 8.7,
+      "cpu_pct_max": 13.0
+    }
+  }
+}

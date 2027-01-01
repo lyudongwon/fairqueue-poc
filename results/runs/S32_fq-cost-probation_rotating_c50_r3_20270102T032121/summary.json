@@ -1,0 +1,186 @@
+{
+  "run_id": "S32_fq-cost-probation_rotating_c50_r3_20270102T032121",
+  "status": "ok",
+  "human": {
+    "n": 573,
+    "p50_ms": 19048.9,
+    "p95_ms": 25350.0,
+    "p99_ms": 27338.1,
+    "fail_rate": 0.0,
+    "fails_by_status": {}
+  },
+  "human_by_route": {
+    "home": {
+      "n": 145,
+      "p50_ms": 8208.3,
+      "p95_ms": 24122.9,
+      "p99_ms": 27140.4,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "src": {
+      "n": 145,
+      "p50_ms": 18653.4,
+      "p95_ms": 25107.8,
+      "p99_ms": 27326.6,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "commits": {
+      "n": 142,
+      "p50_ms": 19673.1,
+      "p95_ms": 25590.9,
+      "p99_ms": 27505.2,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    },
+    "commit": {
+      "n": 141,
+      "p50_ms": 19915.9,
+      "p95_ms": 26045.0,
+      "p99_ms": 26955.4,
+      "fail_rate": 0.0,
+      "fails_by_status": {}
+    }
+  },
+  "human_send_lag_p99_ms": 2.2,
+  "gateway": {
+    "requests": 2655,
+    "human_requests": 834,
+    "crawler_requests": 1820,
+    "new_sessions_total": 1771,
+    "new_sessions_crawler": 1103
+  },
+  "human_gateway": {
+    "wait_p50_ms": 11648.4,
+    "wait_p95_ms": 24624.3,
+    "upstream_p95_ms": 626.0,
+    "cookie_share": 0.653
+  },
+  "crawler_ok_rps": 5.0,
+  "crawler_work_index": 1.176,
+  "crawler_gateway": {
+    "requests_measure": 1461,
+    "status": {
+      "200": 900,
+      "302": 500,
+      "499": 51,
+      "503": 10
+    },
+    "with_cookie": 498,
+    "distinct_ips": 963,
+    "route_share": {
+      "blame": 0.254,
+      "commit": 0.514,
+      "compare": 0.084,
+      "src": 0.148
+    },
+    "ok_route_share": {
+      "blame": 0.253,
+      "commit": 0.501,
+      "compare": 0.096,
+      "src": 0.15
+    },
+    "ok_upstream_p50_ms": 272.3,
+    "ok_wait_p50_ms": 3933.3,
+    "sessions_created_measure": 900
+  },
+  "slot_occupancy": {
+    "fq": {
+      "slots": 4,
+      "human_share_of_capacity": 0.144,
+      "crawler_share_of_capacity": 0.852,
+      "crawler_share_of_used": 0.855,
+      "human_wait_p50_ms": 11648.4,
+      "human_wait_p95_ms": 24624.3,
+      "crawler_wait_p50_ms": 104.7,
+      "crawler_wait_p95_ms": 22663.7,
+      "human_requests": 715,
+      "crawler_requests": 1404
+    }
+  },
+  "principal_costs": {
+    "principals": 5,
+    "human_principals": 0,
+    "human_cost_s": 0,
+    "crawler_cost_s": 693.6,
+    "human_cost_per_principal_s": null,
+    "top": [
+      {
+        "principal": "new:light",
+        "class": "crawler",
+        "requests": 799,
+        "cost_s": 201.8,
+        "share": 0.291
+      },
+      {
+        "principal": "anon:heavy",
+        "class": "crawler",
+        "requests": 161,
+        "cost_s": 192.7,
+        "share": 0.278
+      },
+      {
+        "principal": "new:heavy",
+        "class": "crawler",
+        "requests": 166,
+        "cost_s": 167.6,
+        "share": 0.242
+      },
+      {
+        "principal": "anon:light",
+        "class": "crawler",
+        "requests": 408,
+        "cost_s": 131.6,
+        "share": 0.19
+      },
+      {
+        "principal": "bounce",
+        "class": "crawler",
+        "requests": 642,
+        "cost_s": 0.0,
+        "share": 0.0
+      }
+    ],
+    "crawler_sessions": 498,
+    "crawler_cost_per_session_s": 0.55
+  },
+  "crawler_client": {
+    "requests_measure": 963,
+    "ok_rps": 5.0,
+    "status": {
+      "200": 900,
+      "503": 3,
+      "cut": 50,
+      "timeout": 10
+    }
+  },
+  "gitea": {
+    "cpu_pct_mean": 185.4,
+    "cpu_pct_p95": 195.9,
+    "psi_cpu_some_mean": 22.4,
+    "mem_start_mb": 97.2,
+    "mem_peak_mb": 417.3,
+    "mem_anon_peak_mb": 411.9,
+    "mem_limit_mb": 2048,
+    "mem_peak_pct": 20.4,
+    "psi_mem_some_max": 0.0,
+    "mem_events_max": 0,
+    "oom_kill": 0,
+    "memory_bottleneck": false
+  },
+  "other_containers": {
+    "gateway": {
+      "cpu_pct_p95": 18.2,
+      "cpu_pct_max": 29.2
+    },
+    "human": {
+      "cpu_pct_p95": 2.5,
+      "cpu_pct_max": 3.8
+    },
+    "crawler": {
+      "cpu_pct_p95": 9.5,
+      "cpu_pct_max": 15.9
+    }
+  }
+}

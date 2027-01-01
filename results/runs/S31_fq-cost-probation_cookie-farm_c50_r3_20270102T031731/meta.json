@@ -1,0 +1,5 @@
+{"run_id": "S31_fq-cost-probation_cookie-farm_c50_r3_20270102T031731", "scenario": "S31", "rep": 3, "mode": "fq-cost-probation", "crawler": "cookie-farm",
+ "c": 50, "gateway_params": {"rate_per_ip": 2, "burst_per_ip": 2, "global_n": 4, "anon_n": 2, "cookie_m": 4, "fq_slots": 4, "probation_s": 5, "human_cookie_age_s": 86400, "anon_split": "", "anon_order": "", "anon_heavy_cap": 0, "human_cookieless": "", "bounce": "", "new_split": "", "new_order": "", "bounce_adaptive": "0", "ip_split": "", "crawler_ips": "0", "human_firstvisit": "", "ip_bind": "", "grad_pages": "0", "tiers": "", "walk": "", "mint": "", "sticky": "", "light": "", "farm_size": "100"},
+ "warmup_s": 30, "duration_s": 180, "human_rate": 3, "seed": 3,
+ "git": "9fc2ac7",
+ "started": "2027-01-01T18:17:31Z", "ended": "2027-01-01T18:21:20Z", "status": "ok"}
