@@ -31,7 +31,7 @@ type fqWaiter struct {
 	seq       uint64
 	heavy     bool // counts against heavyCap while in flight
 	big       bool // blame/compare: may not use the reserved slots
-	pow       bool // solved a challenge: front of its tier
+	pow       bool // solved a challenge: front of its lane
 }
 
 type fairQueue struct {
@@ -81,7 +81,9 @@ type history struct {
 	window  int64
 	spent   float64
 	good    int  // earlier windows within budget
+	over    bool // this window went over budget
 	regular bool // registered or promoted
+	fixed   bool // registered from outside: never demoted
 }
 
 // useLocked adds one served request to the session's history.
@@ -96,14 +98,14 @@ func (q *fairQueue) useLocked(session string, a float64, now time.Time) {
 	}
 	w := now.UnixNano() / int64(q.knownWindow)
 	if w != h.window {
-		if h.spent > 0 {
+		if h.spent > 0 && !h.over {
 			h.good++
 		}
-		h.window, h.spent = w, 0
+		h.window, h.spent, h.over = w, 0, false
 	}
 	h.spent += a
-	if h.spent > q.knownBudget {
-		h.good, h.spent = 0, 0
+	if h.spent > q.knownBudget { // start again, and lose regular status if it was earned
+		h.good, h.over, h.regular = 0, true, h.fixed
 	}
 }
 
@@ -189,7 +191,7 @@ func newFairQueue(slots int, probation time.Duration) *fairQueue {
 func (q *fairQueue) register(session string, age time.Duration) {
 	q.mu.Lock()
 	q.firstSeen[session] = time.Now().Add(-age)
-	q.hist[session] = &history{regular: true}
+	q.hist[session] = &history{regular: true, fixed: true}
 	q.mu.Unlock()
 }
 
@@ -290,10 +292,6 @@ func (q *fairQueue) heavyBlockedLocked() bool {
 func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration), int, string) {
 	q.mu.Lock()
 	p, label := q.principalLocked(ri.session, ri.route, ri.ip)
-	if ri.pow && q.tier[p] != 2 {
-		p = "pow:" + ri.route
-		label, q.tier[p] = p, 1
-	}
 	big := q.reserve > 0 && isHeavyRoute(ri.route)
 	est := q.estimateLocked(p)
 	heavy := q.heavyCap > 0 && ri.session == "" && isHeavyRoute(ri.route)
@@ -317,7 +315,19 @@ func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration),
 		l = list.New()
 		q.queues[p] = l
 	}
-	el := l.PushBack(w)
+	var el *list.Element
+	if w.pow { // a solved challenge moves this request to the front of its own lane, behind earlier solvers
+		at := l.Front()
+		for at != nil && at.Value.(*fqWaiter).pow {
+			at = at.Next()
+		}
+		if at != nil {
+			el = l.InsertBefore(w, at)
+		}
+	}
+	if el == nil {
+		el = l.PushBack(w)
+	}
 	q.waiting++
 	q.drainLocked() // a free slot may be waiting for an eligible request (heavy cap)
 	q.mu.Unlock()
@@ -421,12 +431,6 @@ func (q *fairQueue) drainLocked() {
 			}
 			if q.tiers && bestW != nil && q.tier[p] != q.tier[bestW.principal] {
 				if q.tcost[q.tier[p]] < q.tcost[q.tier[bestW.principal]] {
-					bestL, bestEl, bestW = l, el, w
-				}
-				continue
-			}
-			if bestW != nil && w.pow != bestW.pow {
-				if w.pow {
 					bestL, bestEl, bestW = l, el, w
 				}
 				continue

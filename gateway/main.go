@@ -175,6 +175,9 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 		for _, c := range resp.Cookies() {
 			if c.Name == sessionCookie {
 				e.newSession = true
+				if cache != nil && isLogin(resp.Request) { // Gitea may change the session id at login
+					cache.login(c.Value)
+				}
 				if q, ok := adm.(*fairQueue); ok && q.ipBind {
 					q.bind(c.Value, clientIP(resp.Request))
 				}
@@ -201,11 +204,10 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 		}
 		e := entry{TS: arrival.UnixMilli(), Mode: mode, Cookie: sess != "", Route: routeOf(r.URL.Path), IP: clientIP(r), Sess: short(sess)}
 		rw := &statusWriter{ResponseWriter: w, status: 200}
-		key, store := "", false
+		key := ""
 		if cache != nil && cache.cacheable(r) {
 			key = cacheKey(r)
-			var p *page
-			if p, store = cache.get(key, arrival); p != nil { // popular page: no queue, no upstream
+			if p := cache.get(key, arrival); p != nil { // popular page: no queue, no upstream
 				if bnc.enabled && sess == "" { // still issue the cookie, so the next page has one
 					sess = bnc.setCookie(rw, r, arrival)
 				}
@@ -260,7 +262,7 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 				}
 			}()
 			out := r.WithContext(context.WithValue(r.Context(), ctxKey{}, st))
-			if store {
+			if key != "" && cache.want(key) {
 				tee := &teeWriter{ResponseWriter: rw, max: cache.maxBody}
 				proxy.ServeHTTP(tee, out)
 				if rw.status == http.StatusOK && !tee.over && !tee.err && r.Context().Err() == nil {

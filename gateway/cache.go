@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"container/list"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -39,18 +40,27 @@ func newPageCache(maxBytes int, ttl time.Duration) *pageCache {
 		ghost: list.New(), seen: map[string]*list.Element{}, loggedIn: map[string]bool{}}
 }
 
+// login marks a session as logged in; its pages are private from then on.
+func (c *pageCache) login(session string) {
+	if session != "" {
+		c.mu.Lock()
+		c.loggedIn[session] = true
+		c.mu.Unlock()
+	}
+}
+
+func isLogin(r *http.Request) bool {
+	return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/user/")
+}
+
 func cacheKey(r *http.Request) string {
 	return r.Header.Get("Accept-Encoding") + " " + r.URL.RequestURI()
 }
 
 // cacheable reports whether r may be answered from (and stored in) the cache.
 func (c *pageCache) cacheable(r *http.Request) bool {
-	if r.Method == http.MethodPost && r.URL.Path == "/user/login" {
-		if s := sessionOf(r); s != "" {
-			c.mu.Lock()
-			c.loggedIn[s] = true
-			c.mu.Unlock()
-		}
+	if isLogin(r) {
+		c.login(sessionOf(r))
 	}
 	if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" || r.Header.Get("Range") != "" || routeOf(r.URL.Path) == "other" {
 		return false
@@ -67,22 +77,35 @@ func (c *pageCache) cacheable(r *http.Request) bool {
 	return !c.loggedIn[sessionOf(r)]
 }
 
-// get returns the stored page, if any. want says whether a miss should be stored.
-func (c *pageCache) get(key string, now time.Time) (p *page, want bool) {
+// get returns the stored page, if any.
+func (c *pageCache) get(key string, now time.Time) *page {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if el, ok := c.pages[key]; ok {
-		p = el.Value.(*page)
+		p := el.Value.(*page)
 		if now.Sub(p.stored) < c.ttl {
 			c.lru.MoveToFront(el)
-			return p, false
+			return p
 		}
 		c.dropLocked(el)
-		return nil, true // it was popular enough before
+		c.seenLocked(key) // it was popular enough before: store it again
 	}
+	return nil
+}
+
+// want counts a request that really goes to the upstream (not a bounce or a
+// challenge, whose retry would look like a second request) and says whether
+// its page should be stored.
+func (c *pageCache) want(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.seenLocked(key)
+}
+
+func (c *pageCache) seenLocked(key string) bool {
 	if el, ok := c.seen[key]; ok {
 		c.ghost.MoveToFront(el)
-		return nil, true
+		return true
 	}
 	c.seen[key] = c.ghost.PushFront(key)
 	if c.ghost.Len() > ghostKeys {
@@ -90,7 +113,7 @@ func (c *pageCache) get(key string, now time.Time) (p *page, want bool) {
 		c.ghost.Remove(old)
 		delete(c.seen, old.Value.(string))
 	}
-	return nil, false
+	return false
 }
 
 func (c *pageCache) dropLocked(el *list.Element) {

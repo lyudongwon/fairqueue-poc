@@ -17,7 +17,7 @@ import (
 
 // Proof of work (POW=1). Only when the lane a visitor would join is crowded,
 // the gateway answers with a 302 to the same URL carrying a challenge. Coming
-// back with the answer puts that one request in front of its tier; coming back
+// back with the answer puts that one request in front of its lane; coming back
 // without it (the fq_ch cookie only) waits in the normal lane. Nobody is refused.
 // A challenge is bound to the IP, expires, and counts once.
 const (

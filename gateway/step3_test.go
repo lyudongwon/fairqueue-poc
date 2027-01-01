@@ -78,7 +78,7 @@ func TestCacheStoresFromSecondRequestWithoutCookies(t *testing.T) {
 	if sid == "" {
 		t.Fatal("first visit must be bounced with a cookie")
 	}
-	for i, want := range []string{"miss", "hit"} { // the bounced request already left its key in the ghost list
+	for i, want := range []string{"miss", "miss", "hit"} { // the bounced request must not count as a first request
 		resp := r.get("/a/b", sid)
 		if got := resp.Header.Get("X-FQ-Cache"); got != want {
 			t.Fatalf("request %d: cache %q want %q", i, got, want)
@@ -97,8 +97,8 @@ func TestCacheStoresFromSecondRequestWithoutCookies(t *testing.T) {
 	if r.q.done[id] != 1 {
 		t.Fatal("cached page not credited")
 	}
-	if r.hits.Load() != 1 {
-		t.Fatalf("upstream hits %d want 1", r.hits.Load())
+	if r.hits.Load() != 2 {
+		t.Fatalf("upstream hits %d want 2", r.hits.Load())
 	}
 }
 
@@ -106,21 +106,21 @@ func TestCacheSweepDoesNotEvict(t *testing.T) {
 	c := newPageCache(100, time.Minute)
 	now := time.Now()
 	c.maxBody = 50
-	c.get("pop", now)
-	if _, want := c.get("pop", now); !want {
+	c.want("pop")
+	if !c.want("pop") {
 		t.Fatal("second request should be stored")
 	}
 	c.put("pop", http.Header{"Set-Cookie": {"x=1"}}, make([]byte, 40), now)
 	for i := 0; i < 1000; i++ {
-		if _, want := c.get(fmt.Sprint("sweep", i), now); want {
+		if c.want(fmt.Sprint("sweep", i)) {
 			t.Fatal("a page asked once must not be stored")
 		}
 	}
-	p, _ := c.get("pop", now)
+	p := c.get("pop", now)
 	if p == nil || p.header.Get("Set-Cookie") != "" {
 		t.Fatal("popular page lost or stored with a cookie")
 	}
-	if p, want := c.get("pop", now.Add(2*time.Minute)); p != nil || !want {
+	if c.get("pop", now.Add(2*time.Minute)) != nil || !c.want("pop") {
 		t.Fatal("expired page must be fetched and stored again")
 	}
 	for i := 0; i < 5; i++ {
@@ -301,7 +301,18 @@ func TestRegularNeedsSpreadOutUse(t *testing.T) {
 	if q.regularLocked("calm2", t0, late) || q.regularLocked("calm", late, late) {
 		t.Fatal("no history, or too young")
 	}
+	use("greedy", 100, 1500) // over budget, then a small request in the same window
+	use("greedy", 101, 1)
+	use("greedy", 110, 1)
+	if q.hist["greedy"].good != 0 {
+		t.Fatal("a window over budget counted as good")
+	}
+	use("calm", 200, 1500)
+	if q.regularLocked("calm", t0, late) {
+		t.Fatal("going over budget must cost the regular status")
+	}
 	q.register("old", time.Hour)
+	use("old", 0, 9999)
 	if !q.regularLocked("old", t0, late) {
 		t.Fatal("registered session must be regular")
 	}
