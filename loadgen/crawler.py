@@ -25,6 +25,8 @@ import time
 
 import httpx
 
+from pow_client import pow_answer
+
 BASE = os.environ.get("TARGET", "http://gateway:8080")
 POOL = os.environ.get("POOL", "/app/urlpool")
 RUN_DIR = os.environ["RUN_DIR"]
@@ -156,6 +158,27 @@ async def obtain_cookies(client, n, rng):
     return out
 
 
+SOLVE = os.environ.get("CRAWLER_SOLVE", "") not in ("", "0")  # solve challenges, as slowly as a person's browser (1-2 s each)
+POW_CORES = asyncio.Semaphore(int(os.environ.get("CRAWLER_CORES", "4")))  # this many at the same time
+
+
+async def fetch(client, url, headers, rng, deadline):
+    """GET url; if the gateway asks for work, solve it or come back to wait."""
+    left = lambda: max(0.1, deadline - time.monotonic())
+    r = await asyncio.wait_for(client.get(url, headers=headers), timeout=left())
+    ch = r.headers.get("x-fq-challenge")
+    if r.status_code != 302 or not ch:
+        return r
+    if SOLVE:
+        async with POW_CORES:
+            await asyncio.sleep(min(rng.uniform(1, 2), left()))
+        extra = pow_answer(ch)
+    else:
+        extra = "fq_ch=" + ch.split(";")[0]
+    cookie = "; ".join(x for x in (headers.get("Cookie"), extra) if x)
+    return await asyncio.wait_for(client.get(url, headers={**headers, "Cookie": cookie}), timeout=left())
+
+
 async def worker(i, client, pools, rng, t0, deadline, rows, rings):
     while time.monotonic() < deadline:
         route, url = pools.next()
@@ -171,14 +194,12 @@ async def worker(i, client, pools, rng, t0, deadline, rows, rings):
         start = time.monotonic()
         status = ""
         try:
-            r = await asyncio.wait_for(client.get(url, headers=headers),
-                                       timeout=max(0.1, deadline - start))
-            if mint and r.status_code == 302:
-                m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
+            r = await fetch(client, url, headers, rng, deadline)
+            m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
+            if mint and r.status_code == 302 and m:
                 headers["Cookie"] = f"fq_sid={m.group(1)}"
                 for u in ([COOKIE_URL, url] if walk else [url]):
-                    r = await asyncio.wait_for(client.get(u, headers=headers),
-                                               timeout=max(0.1, deadline - time.monotonic()))
+                    r = await fetch(client, u, headers, rng, deadline)
             status = r.status_code
             await r.aclose()
             if status in (429, 503):  # honour Retry-After like a polite-enough crawler

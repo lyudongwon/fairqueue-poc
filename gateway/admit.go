@@ -65,6 +65,13 @@ func newAdmitter(mode string) admitter {
 			log.Fatalf("unknown ANON_ORDER %q (want \"\", fifo or lifo)", q.anonOrder)
 		}
 		q.heavyCap = envInt("ANON_HEAVY_CAP", 0)
+		if q.reserve = envInt("RESERVE_LIGHT", 0); q.reserve >= q.slots {
+			log.Fatalf("RESERVE_LIGHT=%d leaves no slot for heavy pages", q.reserve)
+		}
+		q.knownVisits = envInt("KNOWN_VISITS", 0)
+		q.knownWindow = time.Duration(envInt("KNOWN_WINDOW_S", 10)) * time.Second
+		q.knownBudget = envFloat("KNOWN_BUDGET_MS", 2000)
+		q.gradEvery = time.Duration(envInt("GRAD_EVERY", 0)) * time.Second
 		q.ipBind = os.Getenv("IP_BIND") == "1"
 		if q.heavyCap > 0 && q.anonSplit == "" {
 			log.Fatalf("ANON_HEAVY_CAP=%d needs ANON_SPLIT=route or class", q.heavyCap)

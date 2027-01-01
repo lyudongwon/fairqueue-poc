@@ -17,6 +17,8 @@ import time
 
 import httpx
 
+from pow_client import pow_answer
+
 BASE = os.environ.get("TARGET", "http://gateway:8080")
 POOL = os.environ.get("POOL", "/app/urlpool")
 RUN_DIR = os.environ["RUN_DIR"]
@@ -34,6 +36,7 @@ FIRSTVISIT = os.environ.get("HUMAN_FIRSTVISIT", "") not in ("", "0")  # every 4-
 KNOWN = int(os.environ.get("HUMAN_KNOWN", "0"))  # with FIRSTVISIT: the first KNOWN users are regulars with a registered cookie, the rest first-time visitors
 KEEP = os.environ.get("HUMAN_KEEP", "1") not in ("", "0")  # first visitors keep cookies from any response; 0 = old behaviour (302 only)
 POP = os.environ.get("HUMAN_POP", "")  # "" = old page choice; else % of page views that go to urlpool/popular.txt
+SOLVE = os.environ.get("HUMAN_SOLVE", "1") not in ("", "0")  # solve the gateway's challenges (POW=1), taking 1-2 s each
 SID = "fq_sid"  # the gateway's bounce cookie (BOUNCE=1); handled by hand because the jar drops dotless hosts
 CYCLE = ["home", "src", "commits", "commit"]
 WALL_OFFSET = time.time() - time.monotonic()
@@ -92,14 +95,23 @@ async def fire(user, route, url, gen, sched, t0, rows):
     await asyncio.sleep(max(0.0, sched - time.monotonic()))
     send = time.monotonic()
     cookie_sent = bool(user.client.headers.get("Cookie")) or bool(user.first and user.sids.get(gen))
-    status, size, err, hops, cache = "", 0, "", 0, ""
+    status, size, err, hops, cache, solve_s = "", 0, "", 0, "", 0.0
     try:
         r = await user.client.get(url, headers=sid_header(user, gen))
-        while user.first and r.status_code == 302 and hops < 3:  # bounce: take the cookie, ask again
-            if not keep_cookies(user, gen, r, [SID]):
+        while user.first and r.status_code == 302 and hops < 4:  # bounce or challenge: ask again
+            got = keep_cookies(user, gen, r, [SID])
+            extra, ch = "", r.headers.get("x-fq-challenge", "")
+            if ch and SOLVE:
+                solve_s = user.rng.uniform(1, 2)
+                await asyncio.sleep(solve_s)
+                extra = pow_answer(ch)
+            elif ch:
+                extra = "fq_ch=" + ch.split(";")[0]
+            elif not got:
                 break
             hops += 1
-            r = await user.client.get(r.headers.get("location", url), headers=sid_header(user, gen))
+            h = sid_header(user, gen)
+            r = await user.client.get(r.headers.get("location", url), headers={"Cookie": "; ".join(x for x in (h.get("Cookie"), extra) if x)})
         if user.first and KEEP:
             keep_cookies(user, gen, r, [SID, "i_like_gitea"])
         status, size, cache = r.status_code, len(r.content), r.headers.get("x-fq-cache", "")
@@ -113,7 +125,7 @@ async def fire(user, route, url, gen, sched, t0, rows):
         "phase": "warmup" if sched - t0 < WARMUP else "measure",
         "sched_s": round(sched - t0, 4), "sched_wall": round(sched + WALL_OFFSET, 4), "send_lag_ms": round((send - sched) * 1000, 2),
         "latency_ms": round((end - sched) * 1000, 2), "status": status, "bytes": size,
-        "cookie_sent": cookie_sent, "error": err, "hops": hops, "popular": url in user.pools["popular_set"], "cache": cache,
+        "cookie_sent": cookie_sent, "error": err, "hops": hops, "popular": url in user.pools["popular_set"], "cache": cache, "solve_s": round(solve_s, 2),
     })
 
 

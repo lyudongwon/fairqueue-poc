@@ -22,5 +22,5 @@ for rep in $(seq 1 ${REPS:-3}); do
   CRAWLER=rotating MINT=1 WALK=1 run S36 $rep
   CRAWLER=cookie-farm STICKY=1 run S37 $rep
 done
-CRAWLER=mixed run S38 1
-CRAWLER=shift run S39 1
+CRAWLER=mixed STICKY=1 run S38 1
+CRAWLER=shift STICKY=1 run S39 1

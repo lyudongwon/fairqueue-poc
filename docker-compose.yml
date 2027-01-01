@@ -51,6 +51,14 @@ services:
       IP_BIND: ${IP_BIND:-}
       GRAD_PAGES: ${GRAD_PAGES:-0}
       TIERS: ${TIERS:-}
+      CACHE: ${CACHE:-}
+      CACHE_TTL_S: ${CACHE_TTL_S:-300}
+      RESERVE_LIGHT: ${RESERVE_LIGHT:-0}
+      POW: ${POW:-}
+      POW_BACKLOG: ${POW_BACKLOG:-8}
+      KNOWN_VISITS: ${KNOWN_VISITS:-0}
+      KNOWN_BUDGET_MS: ${KNOWN_BUDGET_MS:-2000}
+      GRAD_EVERY: ${GRAD_EVERY:-0}
       BOUNCE_SECRET: ${BOUNCE_SECRET:-fq-poc-secret}
       UPSTREAM: http://gitea:3000
       LOG_PATH: /app/${RUN_DIR:-results/scratch}/raw/gateway.jsonl
@@ -76,6 +84,7 @@ services:
       HUMAN_COOKIELESS: ${HUMAN_COOKIELESS:-}
       HUMAN_FIRSTVISIT: ${HUMAN_FIRSTVISIT:-}
       HUMAN_KNOWN: ${HUMAN_KNOWN:-0}
+      HUMAN_SOLVE: ${HUMAN_SOLVE:-1}
       HUMAN_KEEP: ${HUMAN_KEEP:-1}
       HUMAN_POP: ${HUMAN_POP:-}
     volumes:
@@ -98,6 +107,8 @@ services:
       STICKY: ${STICKY:-}
       LIGHT: ${LIGHT:-}
       FARM_SIZE: ${FARM_SIZE:-100}
+      CRAWLER_SOLVE: ${CRAWLER_SOLVE:-}
+      CRAWLER_CORES: ${CRAWLER_CORES:-4}
       MIXED: ${MIXED:-rotating,cookie-farm,mint}
       SHIFT: ${SHIFT:-rotating@0,cookie-farm@90,mint@150}
       C: ${C:-10}

@@ -163,11 +163,13 @@ def main(run_dir):
     cw = [e for e in glog if not is_human(e) and e["route"] != "other" and w0 <= e["ts"] / 1000 < w1]
     crawl_ok = [e for e in cw if e["status"] == 200]
     out["crawler_ok_rps"] = round(len(crawl_ok) / dur, 2)
-    out["crawler_work_index"] = round(sum(UNIT_COST_MS[e["route"]] for e in crawl_ok) / 1000 / dur, 3)
+    out["crawler_work_index"] = round(sum(UNIT_COST_MS[e["route"]] for e in crawl_ok if e.get("cache") != "hit") / 1000 / dur, 3)
     if cw:
         out["crawler_gateway"] = {
             "requests_measure": len(cw),
             "status": {str(s): sum(1 for e in cw if e["status"] == s) for s in sorted({e["status"] for e in cw})},
+            "cache_hits": sum(1 for e in cw if e.get("cache") == "hit"),
+            "pow": {k: sum(1 for e in cw if e.get("pow") == k) for k in ("asked", "waited", "solved")},
             "with_cookie": sum(1 for e in cw if e["cookie"]),
             "distinct_ips": len({e["ip"] for e in cw}),
             "route_share": {rt: round(sum(1 for e in cw if e["route"] == rt) / len(cw), 3)

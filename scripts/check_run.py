@@ -16,7 +16,7 @@ import os
 import statistics
 import sys
 
-CRAWLER_KEYS = ("mint", "walk", "sticky", "light", "farm_size", "crawler_ips", "mixed", "shift")
+CRAWLER_KEYS = ("mint", "walk", "sticky", "light", "farm_size", "crawler_ips", "crawler_solve", "mixed", "shift")
 
 
 def quantile(xs, p):

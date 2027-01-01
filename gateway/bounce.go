@@ -132,15 +132,22 @@ func exempt(r *http.Request) bool {
 	return strings.Contains(p, ".git/") || strings.HasSuffix(p, "/info/refs")
 }
 
-// bounce answers r with a 302 to the same URL and a freshly signed cookie.
-func (b *bouncer) bounce(w http.ResponseWriter, r *http.Request, now time.Time) {
+// setCookie issues a freshly signed cookie on w and returns its session id.
+func (b *bouncer) setCookie(w http.ResponseWriter, r *http.Request, now time.Time) string {
 	tok := b.mint(now)
+	id, _, _ := strings.Cut(tok, ".")
 	if b.onMint != nil {
-		b.onMint(strings.SplitN(tok, ".", 2)[0], clientIP(r))
+		b.onMint(id, clientIP(r))
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: sidCookie, Value: tok, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(b.maxAge.Seconds()),
 	})
+	return id
+}
+
+// bounce answers r with a 302 to the same URL and a freshly signed cookie.
+func (b *bouncer) bounce(w http.ResponseWriter, r *http.Request, now time.Time) {
+	b.setCookie(w, r, now)
 	http.Redirect(w, r, r.URL.RequestURI(), http.StatusFound)
 }

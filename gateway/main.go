@@ -84,6 +84,8 @@ type entry struct {
 	NewSession bool    `json:"new_session"`
 	Sess       string  `json:"sess,omitempty"`      // first 8 chars of the session cookie
 	Principal  string  `json:"principal,omitempty"` // scheduling principal (fq modes)
+	Cache      string  `json:"cache,omitempty"`     // hit or miss (CACHE=1)
+	Pow        string  `json:"pow,omitempty"`       // asked, solved or waited (POW=1)
 	Bounced    bool    `json:"bounced,omitempty"`   // answered by the gateway with a cookie-issuing 302
 }
 
@@ -93,6 +95,7 @@ type reqInfo struct {
 	ip      string
 	session string // cookie value, "" if none
 	route   string // route type from routeOf (blame, compare, home, ...)
+	pow     bool   // solved a challenge for this request
 }
 
 // admitter decides whether/when a request may reach Gitea. It returns a
@@ -128,6 +131,42 @@ func main() {
 		bnc.onMint = q.bind
 	}
 
+	var cache *pageCache
+	if os.Getenv("CACHE") == "1" {
+		cache = newPageCache(envInt("CACHE_MB", 64)<<20, time.Duration(envInt("CACHE_TTL_S", 300))*time.Second)
+	}
+	var pow *powGate
+	if os.Getenv("POW") == "1" {
+		if _, ok := adm.(*fairQueue); !ok {
+			log.Fatal("POW=1 needs an fq mode")
+		}
+		pow = newPowGate(envInt("POW_BITS", 12), envInt("POW_BACKLOG", 8))
+	}
+
+	handler := newHandler(mode, upstream, adm, bnc, cache, pow, logs)
+	if reg, ok := adm.(registrar); ok {
+		go serveAdmin(reg)
+	}
+	srv := &http.Server{Addr: ":8080", Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
+		<-sig
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(ctx)
+	}()
+	log.Printf("gateway mode=%s upstream=%s", mode, upstream)
+	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	close(logs)
+	<-done
+}
+
+// newHandler wires bounce, cache, challenge, queue and proxy together, in that order of arrival.
+func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cache *pageCache, pow *powGate, logs chan<- entry) http.Handler {
+	fq, _ := adm.(*fairQueue)
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	proxy.Transport = &http.Transport{MaxIdleConns: 4096, MaxIdleConnsPerHost: 4096, IdleConnTimeout: 90 * time.Second, DisableCompression: true}
 	proxy.ModifyResponse = func(resp *http.Response) error {
@@ -151,7 +190,7 @@ func main() {
 		w.WriteHeader(http.StatusBadGateway)
 	}
 
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		arrival := time.Now()
 		sess := sessionOf(r)
 		if bnc.enabled { // the gateway's own signed cookie is the session; Gitea's cookie is ignored
@@ -162,13 +201,47 @@ func main() {
 		}
 		e := entry{TS: arrival.UnixMilli(), Mode: mode, Cookie: sess != "", Route: routeOf(r.URL.Path), IP: clientIP(r), Sess: short(sess)}
 		rw := &statusWriter{ResponseWriter: w, status: 200}
+		key, store := "", false
+		if cache != nil && cache.cacheable(r) {
+			key = cacheKey(r)
+			var p *page
+			if p, store = cache.get(key, arrival); p != nil { // popular page: no queue, no upstream
+				if bnc.enabled && sess == "" { // still issue the cookie, so the next page has one
+					sess = bnc.setCookie(rw, r, arrival)
+				}
+				if fq != nil {
+					fq.credit(sess)
+				}
+				p.write(rw)
+				e.Status, e.Cache, e.Principal = rw.status, "hit", "cache"
+				logs <- e
+				return
+			}
+			e.Cache = "miss"
+			rw.Header().Set("X-FQ-Cache", "miss")
+		}
 		if bnc.enabled && sess == "" && !exempt(r) && bnc.active(adm, arrival) { // first visit: issue a cookie, no queue, no upstream
 			bnc.bounce(rw, r, arrival)
 			e.Status, e.Bounced, e.Principal = rw.status, true, "bounce"
 			logs <- e
 			return
 		}
-		release, reject, principal := adm.admit(r.Context(), reqInfo{ip: e.IP, session: sess, route: e.Route})
+		ri := reqInfo{ip: e.IP, session: sess, route: e.Route}
+		if pow != nil && !exempt(r) {
+			solved, waited := pow.check(r, e.IP, arrival)
+			if !solved && !waited && fq.crowded(ri, pow.backlog) {
+				pow.challenge(rw, r, e.IP, arrival)
+				e.Status, e.Pow, e.Principal = rw.status, "asked", "challenge"
+				logs <- e
+				return
+			}
+			if ri.pow = solved; solved {
+				e.Pow = "solved"
+			} else if waited {
+				e.Pow = "waited"
+			}
+		}
+		release, reject, principal := adm.admit(r.Context(), ri)
 		e.Principal = principal
 		e.WaitMs = ms(time.Since(arrival))
 		if reject != 0 {
@@ -178,32 +251,31 @@ func main() {
 			rw.WriteHeader(reject)
 		} else {
 			st := &reqState{start: time.Now()}
-			proxy.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), ctxKey{}, st)))
+			completed := false
+			defer func() { // the proxy panics when the client leaves mid-body: the slot must still be given back
+				if !completed {
+					release(time.Since(st.start))
+					e.Status, e.UpstreamMs, e.TTFBMs, e.NewSession = 499, ms(time.Since(st.start)), ms(st.ttfb), st.newSession
+					logs <- e
+				}
+			}()
+			out := r.WithContext(context.WithValue(r.Context(), ctxKey{}, st))
+			if store {
+				tee := &teeWriter{ResponseWriter: rw, max: cache.maxBody}
+				proxy.ServeHTTP(tee, out)
+				if rw.status == http.StatusOK && !tee.over && !tee.err && r.Context().Err() == nil {
+					cache.put(key, rw.Header(), tee.buf.Bytes(), time.Now())
+				}
+			} else {
+				proxy.ServeHTTP(rw, out)
+			}
+			completed = true
 			release(time.Since(st.start))
 			e.UpstreamMs, e.TTFBMs, e.NewSession = ms(time.Since(st.start)), ms(st.ttfb), st.newSession
 		}
 		e.Status = rw.status
 		logs <- e
 	})
-
-	if reg, ok := adm.(registrar); ok {
-		go serveAdmin(reg)
-	}
-	srv := &http.Server{Addr: ":8080", Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
-		<-sig
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		srv.Shutdown(ctx)
-	}()
-	log.Printf("gateway mode=%s upstream=%s", mode, upstream)
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
-		log.Fatal(err)
-	}
-	close(logs)
-	<-done
 }
 
 // serveAdmin exposes POST /seen?session=...&age_s=... on :9090 (compose network

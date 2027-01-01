@@ -1,0 +1,5 @@
+{"run_id": "SMOKE_fq-cost-probation_shift_c50_r1_20270102T041456", "scenario": "SMOKE", "rep": 1, "mode": "fq-cost-probation", "crawler": "shift",
+ "c": 50, "gateway_params": {"rate_per_ip": 2, "burst_per_ip": 2, "global_n": 4, "anon_n": 2, "cookie_m": 4, "fq_slots": 4, "probation_s": 30, "human_cookie_age_s": 86400, "anon_split": "", "anon_order": "", "anon_heavy_cap": 0, "human_cookieless": "", "bounce": "1", "new_split": "route", "new_order": "", "bounce_adaptive": "0", "ip_split": "", "crawler_ips": "0", "human_firstvisit": "1", "ip_bind": "1", "grad_pages": "1", "tiers": "1", "walk": "", "mint": "", "sticky": "", "light": "", "farm_size": "100", "human_known": "5", "human_keep": "1", "human_pop": "50", "mixed": "rotating,cookie-farm,mint", "shift": "rotating@0,cookie-farm@8,mint@16"},
+ "warmup_s": 5, "duration_s": 20, "human_rate": 3, "seed": 1,
+ "git": "f66e21c",
+ "started": "2027-01-01T19:14:57Z", "ended": "2027-01-01T19:15:36Z", "status": "ok"}
