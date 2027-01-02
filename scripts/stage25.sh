@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stage 25: S66 without fair queueing (asked for by the user). S90 = S66 settings + FQ_ORDER=fifo:
-# one line in order of arrival, still 4 at a time; cache, challenge and regular status stay on. 3 reps.
+# one line in order of arrival (solved challenges still go to the front), 4 at a time; cache, challenge and regular status stay on. 3 reps.
 set -eu
 cd "$(dirname "$0")/.."
 . scripts/lanes.env
