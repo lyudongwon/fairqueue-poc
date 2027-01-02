@@ -56,6 +56,10 @@ services:
       RESERVE_LIGHT: ${RESERVE_LIGHT:-0}
       POW: ${POW:-}
       POW_BACKLOG: ${POW_BACKLOG:-8}
+      POW_AHEAD: ${POW_AHEAD:-}
+      FIXED_CONFIG: ${FIXED_CONFIG:-}
+      CONTROLLER_URL: ${CONTROLLER_URL:-}
+      CONTROL_LOG: /app/${RUN_DIR:-results/scratch}/control.jsonl
       KNOWN_VISITS: ${KNOWN_VISITS:-0}
       KNOWN_BUDGET_MS: ${KNOWN_BUDGET_MS:-2000}
       GRAD_EVERY: ${GRAD_EVERY:-0}

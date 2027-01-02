@@ -162,6 +162,27 @@ SOLVE = os.environ.get("CRAWLER_SOLVE", "") not in ("", "0")  # solve challenges
 POW_CORES = asyncio.Semaphore(int(os.environ.get("CRAWLER_CORES", "4")))  # this many at the same time
 
 
+AHEAD = {}  # cookie -> answer solved ahead, None while solving (POW_AHEAD=1)
+TASKS = set()
+
+
+def solve_ahead(r, cookie, rng):
+    """A solving crawler that reuses its cookies also solves the challenges attached to served pages."""
+    ch = r.headers.get("x-fq-challenge-ahead")
+    if not (SOLVE and ch and cookie) or cookie in AHEAD or len(TASKS) >= 8:
+        return
+
+    async def solve():
+        async with POW_CORES:
+            await asyncio.sleep(rng.uniform(1, 2))
+        AHEAD[cookie] = pow_answer(ch)
+
+    AHEAD[cookie] = None
+    task = asyncio.create_task(solve())
+    TASKS.add(task)
+    task.add_done_callback(TASKS.discard)
+
+
 async def fetch(client, url, headers, rng, deadline):
     """GET url; if the gateway asks for work, solve it or come back to wait."""
     left = lambda: max(0.1, deadline - time.monotonic())
@@ -175,7 +196,8 @@ async def fetch(client, url, headers, rng, deadline):
         extra = pow_answer(ch)
     else:
         extra = "fq_ch=" + ch.split(";")[0]
-    cookie = "; ".join(x for x in (headers.get("Cookie"), extra) if x)
+    base = "; ".join(c for c in headers.get("Cookie", "").split("; ") if not c.startswith("fq_pow="))
+    cookie = "; ".join(x for x in (base, extra) if x)
     return await asyncio.wait_for(client.get(url, headers={**headers, "Cookie": cookie}), timeout=left())
 
 
@@ -194,7 +216,11 @@ async def worker(i, client, pools, rng, t0, deadline, rows, rings):
         start = time.monotonic()
         status = ""
         try:
-            r = await fetch(client, url, headers, rng, deadline)
+            if cookie and AHEAD.get(cookie):  # one answer, one request
+                r = await fetch(client, url, {**headers, "Cookie": f"{cookie}; {AHEAD.pop(cookie)}"}, rng, deadline)
+            else:
+                r = await fetch(client, url, headers, rng, deadline)
+            solve_ahead(r, cookie, rng)
             m = re.search(r"fq_sid=([^;]+)", ", ".join(r.headers.get_list("set-cookie")))
             if mint and r.status_code == 302 and m:
                 headers["Cookie"] = f"fq_sid={m.group(1)}"

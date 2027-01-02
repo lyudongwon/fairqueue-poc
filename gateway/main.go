@@ -131,21 +131,33 @@ func main() {
 		bnc.onMint = q.bind
 	}
 
+	start := settings{Cache: os.Getenv("CACHE") == "1", Pow: os.Getenv("POW") == "1", PowBacklog: envInt("POW_BACKLOG", 8), PowAhead: os.Getenv("POW_AHEAD") == "1"}
+	live := os.Getenv("FIXED_CONFIG") != "" // the cache and the challenge must exist to be switched on later
 	var cache *pageCache
-	if os.Getenv("CACHE") == "1" {
+	if start.Cache || live {
 		cache = newPageCache(envInt("CACHE_MB", 64)<<20, time.Duration(envInt("CACHE_TTL_S", 300))*time.Second)
 	}
 	var pow *powGate
-	if os.Getenv("POW") == "1" {
-		if _, ok := adm.(*fairQueue); !ok {
-			log.Fatal("POW=1 needs an fq mode")
+	fq, isFQ := adm.(*fairQueue)
+	if start.Pow || live {
+		if !isFQ {
+			log.Fatal("POW=1 and FIXED_CONFIG need an fq mode")
 		}
-		pow = newPowGate(envInt("POW_BITS", 12), envInt("POW_BACKLOG", 8))
+		pow = newPowGate(envInt("POW_BITS", 12), start.PowBacklog)
+	}
+	if isFQ {
+		start.ReserveLight, start.KnownVisits, start.KnownBudgetMs, start.GradEveryS = fq.reserve, fq.knownVisits, fq.knownBudget, int(fq.gradEvery.Seconds())
+	}
+	ctl, mon := newControl(fq, start), newMonitor()
+	bg, stopBG := context.WithCancel(context.Background())
+	defer stopBG()
+	if isFQ {
+		startPilot(bg, ctl, mon)
 	}
 
-	handler := newHandler(mode, upstream, adm, bnc, cache, pow, logs)
+	handler := newLiveHandler(mode, upstream, adm, bnc, cache, pow, ctl, mon, logs)
 	if reg, ok := adm.(registrar); ok {
-		go serveAdmin(reg)
+		go serveAdmin(reg, ctl)
 	}
 	srv := &http.Server{Addr: ":8080", Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -164,8 +176,17 @@ func main() {
 	<-done
 }
 
-// newHandler wires bounce, cache, challenge, queue and proxy together, in that order of arrival.
+// newHandler is newLiveHandler with settings that never change: whatever was built is on.
 func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cache *pageCache, pow *powGate, logs chan<- entry) http.Handler {
+	s := settings{Cache: cache != nil, Pow: pow != nil}
+	if pow != nil {
+		s.PowBacklog = pow.backlog
+	}
+	return newLiveHandler(mode, upstream, adm, bnc, cache, pow, newControl(nil, s), newMonitor(), logs)
+}
+
+// newLiveHandler wires bounce, cache, challenge, queue and proxy together, in that order of arrival.
+func newLiveHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cache *pageCache, pow *powGate, ctl *control, mon *monitor, logs chan<- entry) http.Handler {
 	fq, _ := adm.(*fairQueue)
 	proxy := httputil.NewSingleHostReverseProxy(upstream)
 	proxy.Transport = &http.Transport{MaxIdleConns: 4096, MaxIdleConnsPerHost: 4096, IdleConnTimeout: 90 * time.Second, DisableCompression: true}
@@ -203,9 +224,14 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 			}
 		}
 		e := entry{TS: arrival.UnixMilli(), Mode: mode, Cookie: sess != "", Route: routeOf(r.URL.Path), IP: clientIP(r), Sess: short(sess)}
+		mon.arrive(&e)
+		cfg := ctl.cur.Load() // one view of the settings for the whole request
 		rw := &statusWriter{ResponseWriter: w, status: 200}
 		key := ""
-		if cache != nil && cache.cacheable(r) {
+		if cache != nil && isLogin(r) { // remembered even while the cache is off: it may be switched on later
+			cache.login(sessionOf(r))
+		}
+		if cache != nil && cfg.Cache && cache.cacheable(r) {
 			key = cacheKey(r)
 			if p := cache.get(key, arrival); p != nil { // popular page: no queue, no upstream
 				if bnc.enabled && sess == "" { // still issue the cookie, so the next page has one
@@ -213,6 +239,9 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 				}
 				if fq != nil {
 					fq.credit(sess)
+				}
+				if cfg.Pow && cfg.PowAhead && fq.anyCrowded(reqInfo{ip: e.IP, session: sess, route: e.Route}, cfg.PowBacklog) {
+					pow.ahead(rw.Header(), e.IP, arrival)
 				}
 				p.write(rw)
 				e.Status, e.Cache, e.Principal = rw.status, "hit", "cache"
@@ -230,8 +259,15 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 		}
 		ri := reqInfo{ip: e.IP, session: sess, route: e.Route}
 		if pow != nil && !exempt(r) {
-			solved, waited := pow.check(r, e.IP, arrival)
-			if !solved && !waited && fq.crowded(ri, pow.backlog) {
+			var solved, waited bool
+			crowded := cfg.Pow && fq.crowded(ri, cfg.PowBacklog)
+			if crowded || !cfg.PowAhead { // an answer solved ahead is kept until a lane is crowded
+				solved, waited = pow.check(r, e.IP, arrival)
+			}
+			if solved && cfg.PowAhead {
+				http.SetCookie(rw, &http.Cookie{Name: powCookie, Path: "/", MaxAge: -1}) // spent
+			}
+			if crowded && !solved && !waited {
 				pow.challenge(rw, r, e.IP, arrival)
 				e.Status, e.Pow, e.Principal = rw.status, "asked", "challenge"
 				logs <- e
@@ -242,6 +278,9 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 			} else if waited {
 				e.Pow = "waited"
 			}
+		}
+		if pow != nil && cfg.Pow && cfg.PowAhead && !exempt(r) && fq.anyCrowded(ri, cfg.PowBacklog) {
+			pow.ahead(rw.Header(), e.IP, arrival)
 		}
 		release, reject, principal := adm.admit(r.Context(), ri)
 		e.Principal = principal
@@ -257,6 +296,7 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 			defer func() { // the proxy panics when the client leaves mid-body: the slot must still be given back
 				if !completed {
 					release(time.Since(st.start))
+					mon.served(e.Sess, ms(time.Since(st.start)))
 					e.Status, e.UpstreamMs, e.TTFBMs, e.NewSession = 499, ms(time.Since(st.start)), ms(st.ttfb), st.newSession
 					logs <- e
 				}
@@ -274,6 +314,7 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 			completed = true
 			release(time.Since(st.start))
 			e.UpstreamMs, e.TTFBMs, e.NewSession = ms(time.Since(st.start)), ms(st.ttfb), st.newSession
+			mon.served(e.Sess, e.UpstreamMs)
 		}
 		e.Status = rw.status
 		logs <- e
@@ -281,9 +322,11 @@ func newHandler(mode string, upstream *url.URL, adm admitter, bnc *bouncer, cach
 }
 
 // serveAdmin exposes POST /seen?session=...&age_s=... on :9090 (compose network
-// only) so the human simulator can register its cookies as long-established.
-func serveAdmin(reg registrar) {
+// only) so the human simulator can register its cookies as long-established, and /config.
+func serveAdmin(reg registrar, ctl *control) {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /config", ctl.adminConfig)
+	mux.HandleFunc("POST /config", ctl.adminConfig)
 	mux.HandleFunc("POST /seen", func(w http.ResponseWriter, r *http.Request) {
 		age, err := time.ParseDuration(r.URL.Query().Get("age_s") + "s")
 		sess := r.URL.Query().Get("session")

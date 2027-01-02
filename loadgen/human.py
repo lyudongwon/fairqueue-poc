@@ -56,6 +56,8 @@ class User:
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=50),
             headers={"X-Forwarded-For": f"10.0.0.{idx + 1}", "User-Agent": f"human-sim/{idx + 1}"})
         self.first = FIRSTVISIT and idx >= KNOWN
+        self.ahead = {}  # visitor -> (answer cookie, solved at) or None while the browser is still solving
+        self.solving = set()  # background tasks
         if COOKIELESS or self.first:  # a human with no session cookie: indistinguishable from a cookieless crawler by identity
             self.client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
 
@@ -91,16 +93,44 @@ def keep_cookies(user, gen, r, names):
     return got
 
 
+def spare(user, who):
+    """The answer this visitor's browser solved ahead, if any (POW_AHEAD=1)."""
+    a = user.ahead.get(who)
+    return a[0] if a and time.monotonic() - a[1] < 100 else ""
+
+
+def solve_ahead(user, who, r):
+    """A served page may carry a challenge: solve it in the background while the person reads."""
+    ch = r.headers.get("x-fq-challenge-ahead")
+    if not ch or not SOLVE or spare(user, who) or (who in user.ahead and user.ahead[who] is None):
+        return
+
+    async def solve():
+        await asyncio.sleep(user.rng.uniform(1, 2))
+        user.ahead[who] = (pow_answer(ch), time.monotonic())
+
+    user.ahead[who] = None
+    task = asyncio.create_task(solve())
+    user.solving.add(task)
+    task.add_done_callback(user.solving.discard)
+
+
 async def fire(user, route, url, gen, sched, t0, rows):
     await asyncio.sleep(max(0.0, sched - time.monotonic()))
     send = time.monotonic()
     cookie_sent = bool(user.client.headers.get("Cookie")) or bool(user.first and user.sids.get(gen))
-    status, size, err, hops, cache, solve_s = "", 0, "", 0, "", 0.0
+    status, size, err, hops, cache, solve_s, ahead = "", 0, "", 0, "", 0.0, False
+    who = gen if user.first else "known"
+    own = lambda: sid_header(user, gen).get("Cookie") or user.client.headers.get("Cookie")
     try:
-        r = await user.client.get(url, headers=sid_header(user, gen))
-        while user.first and r.status_code == 302 and hops < 4:  # bounce or challenge: ask again
-            got = keep_cookies(user, gen, r, [SID])
-            extra, ch = "", r.headers.get("x-fq-challenge", "")
+        extra = spare(user, who)
+        r = await user.client.get(url, headers={"Cookie": "; ".join(x for x in (own(), extra) if x)} if extra else sid_header(user, gen))
+        while (user.first or r.headers.get("x-fq-challenge")) and r.status_code == 302 and hops < 4:  # bounce or challenge: ask again
+            got = user.first and keep_cookies(user, gen, r, [SID])
+            unused = extra if not r.headers.get("x-fq-challenge") else ""  # a bounce does not look at the answer
+            extra, ch = unused, r.headers.get("x-fq-challenge", "")
+            if ch:
+                user.ahead.pop(who, None)
             if ch and SOLVE:
                 solve_s = user.rng.uniform(1, 2)
                 await asyncio.sleep(solve_s)
@@ -110,11 +140,14 @@ async def fire(user, route, url, gen, sched, t0, rows):
             elif not got:
                 break
             hops += 1
-            h = sid_header(user, gen)
-            r = await user.client.get(r.headers.get("location", url), headers={"Cookie": "; ".join(x for x in (h.get("Cookie"), extra) if x)})
+            r = await user.client.get(r.headers.get("location", url), headers={"Cookie": "; ".join(x for x in (own(), extra) if x)})
+        if any(c.startswith("fq_pow=;") for c in r.headers.get_list("set-cookie")):  # the gateway used the answer
+            user.ahead.pop(who, None)
+            ahead = not solve_s
         if user.first and KEEP:
             keep_cookies(user, gen, r, [SID, "i_like_gitea"])
         status, size, cache = r.status_code, len(r.content), r.headers.get("x-fq-cache", "")
+        solve_ahead(user, who, r)
     except httpx.TimeoutException:
         status, err = "timeout", "timeout"
     except httpx.HTTPError as e:
@@ -125,7 +158,7 @@ async def fire(user, route, url, gen, sched, t0, rows):
         "phase": "warmup" if sched - t0 < WARMUP else "measure",
         "sched_s": round(sched - t0, 4), "sched_wall": round(sched + WALL_OFFSET, 4), "send_lag_ms": round((send - sched) * 1000, 2),
         "latency_ms": round((end - sched) * 1000, 2), "status": status, "bytes": size,
-        "cookie_sent": cookie_sent, "error": err, "hops": hops, "popular": url in user.pools["popular_set"], "cache": cache, "solve_s": round(solve_s, 2),
+        "cookie_sent": cookie_sent, "error": err, "hops": hops, "popular": url in user.pools["popular_set"], "cache": cache, "solve_s": round(solve_s, 2), "ahead": ahead,
     })
 
 
@@ -189,6 +222,8 @@ async def main():
     print(f"scheduled {len(tasks)} requests over {total:.0f}s", flush=True)
     await asyncio.gather(*tasks)
     for u in users:
+        for task in list(u.solving):
+            task.cancel()
         await u.client.aclose()
     rows.sort(key=lambda r: r["sched_s"])
     with open(os.path.join(RUN_DIR, "human.csv"), "w", newline="") as f:

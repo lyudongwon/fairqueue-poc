@@ -86,11 +86,8 @@ type history struct {
 	fixed   bool // registered from outside: never demoted
 }
 
-// useLocked adds one served request to the session's history.
+// useLocked adds one served request to the session's history (always: the rules may be switched on later).
 func (q *fairQueue) useLocked(session string, a float64, now time.Time) {
-	if q.knownVisits == 0 && q.gradEvery == 0 {
-		return
-	}
 	h := q.hist[session]
 	if h == nil {
 		h = &history{}
@@ -148,6 +145,23 @@ func (q *fairQueue) crowded(ri reqInfo, n int) bool {
 	p, _ := q.principalLocked(ri.session, ri.route, ri.ip)
 	l := q.queues[p]
 	return q.tier[p] != 2 && l != nil && l.Len() >= n
+}
+
+// anyCrowded reports whether some first-visitor lane has >= n waiting, unless the session is a regular.
+func (q *fairQueue) anyCrowded(ri reqInfo, n int) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if p, _ := q.principalLocked(ri.session, ri.route, ri.ip); q.tier[p] == 2 {
+		return false
+	}
+	for _, r := range routes {
+		for _, pre := range []string{"new:", "walk:"} {
+			if l := q.queues[pre+r.name]; l != nil && l.Len() >= n {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (q *fairQueue) bigBlockedLocked() bool {
@@ -292,7 +306,7 @@ func (q *fairQueue) heavyBlockedLocked() bool {
 func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration), int, string) {
 	q.mu.Lock()
 	p, label := q.principalLocked(ri.session, ri.route, ri.ip)
-	big := q.reserve > 0 && isHeavyRoute(ri.route)
+	big := isHeavyRoute(ri.route) // counted even without a reserve, so one can be set while running
 	est := q.estimateLocked(p)
 	heavy := q.heavyCap > 0 && ri.session == "" && isHeavyRoute(ri.route)
 	if q.free > 0 && q.waiting == 0 && !(heavy && q.heavyBlockedLocked()) && !(big && q.bigBlockedLocked()) {

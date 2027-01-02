@@ -110,6 +110,14 @@ func (g *powGate) check(r *http.Request, ip string, now time.Time) (solved, wait
 	return false, false
 }
 
+const aheadHeader = "X-Fq-Challenge-Ahead"
+
+// ahead attaches a challenge to a page that is being served. The browser can solve it while the
+// visitor reads and keeps the answer for the first crowded lane it meets.
+func (g *powGate) ahead(h http.Header, ip string, now time.Time) {
+	h.Set(aheadHeader, fmt.Sprintf("%s;%d", g.issue(ip, now), g.bits))
+}
+
 func (g *powGate) challenge(w http.ResponseWriter, r *http.Request, ip string, now time.Time) {
 	n := g.issue(ip, now)
 	w.Header().Set("X-FQ-Challenge", fmt.Sprintf("%s;%d", n, g.bits))

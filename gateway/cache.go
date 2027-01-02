@@ -128,7 +128,7 @@ func (c *pageCache) put(key string, h http.Header, body []byte, now time.Time) {
 		return
 	}
 	h = h.Clone()
-	for _, k := range []string{"Set-Cookie", "Connection", "Transfer-Encoding", "Content-Length", "Date", "X-Fq-Cache"} {
+	for _, k := range []string{"Set-Cookie", "Connection", "Transfer-Encoding", "Content-Length", "Date", "X-Fq-Cache", aheadHeader} {
 		h.Del(k)
 	}
 	c.mu.Lock()

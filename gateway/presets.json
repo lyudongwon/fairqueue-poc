@@ -1,0 +1,7 @@
+{
+  "base":     {"cache": false, "pow": false, "pow_backlog": 8, "known_budget_ms": 2000},
+  "all":      {"cache": true,  "pow": true,  "pow_backlog": 8, "known_budget_ms": 2000, "known_visits": 3, "grad_every_s": 10},
+  "no-known": {"cache": true,  "pow": true,  "pow_backlog": 8, "known_budget_ms": 2000},
+  "no-pow":   {"cache": true,  "pow": false, "pow_backlog": 8, "known_budget_ms": 2000, "known_visits": 3, "grad_every_s": 10},
+  "cache":    {"cache": true,  "pow": false, "pow_backlog": 8, "known_budget_ms": 2000}
+}
