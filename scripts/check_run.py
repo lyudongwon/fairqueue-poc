@@ -94,6 +94,9 @@ def main():
     ap.add_argument("--slows-crawler", action="store_true")
     ap.add_argument("--baseline", action="store_true")
     a = ap.parse_args()
+    names = {load(d, "meta.json")["scenario"] for d in a.runs}
+    if len(names) > 1:
+        ap.error(f"one scenario at a time, got {sorted(names)} (--ref takes one directory each)")
     ref = statistics.median(load(d, "summary.json")["crawler_work_index"] for d in a.ref) if a.ref else None
     if a.ref:
         want, got = {crawler_id(load(d, "meta.json")) for d in a.runs}, {crawler_id(load(d, "meta.json")) for d in a.ref}
