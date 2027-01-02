@@ -1,7 +1,7 @@
 # 상태
 
-- 지금 단계: 3단계 검사 중
-- 누적 실행: 173 / 300
+- 지금 단계: 4단계 학습과 비교 준비
+- 누적 실행: 212 / 300
 - 브랜치: `exp/adaptive` (`master` fe3f8aa에서 만듦)
 - 시작할 때 남아 있던 `raw/gateway.jsonl`: 107개
 
@@ -11,6 +11,6 @@
 - Gitea의 redis HEAD는 20bb2cf로 예전과 같다. 게이트웨이 테스트 통과.
 
 ## 다음 할 일
-1. `sh scripts/stage21.sh` (26회, 끝난 실행은 건너뛴다)
+1. `sh scripts/stage23.sh`, `sh scripts/stage22.sh` (끝난 실행은 건너뛴다)
 2. LOG에 결과 채우기
 3. 검사 에이전트, 요약, 4단계

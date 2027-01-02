@@ -1,0 +1,81 @@
+{
+ "windows": {
+  "train": 630,
+  "test": 315
+ },
+ "labels": {
+  "none": "full",
+  "mint": "no-known",
+  "walk": "no-known",
+  "farm": "full"
+ },
+ "scores": {
+  "none": {
+   "base": 0.357,
+   "cache": 0.156,
+   "full": 0.154
+  },
+  "mint": {
+   "base": 0.908,
+   "cache": 0.603,
+   "no-known": 0.569,
+   "full": 0.605
+  },
+  "walk": {
+   "base": 12.212,
+   "cache": 8.811,
+   "no-known": 0.778,
+   "full": 0.796
+  },
+  "farm": {
+   "base": 20.005,
+   "cache": 20.003,
+   "no-known": 20.004,
+   "full": 0.796
+  }
+ },
+ "within_noise": {
+  "none": [
+   "cache",
+   "full"
+  ],
+  "mint": [
+   "cache",
+   "no-known",
+   "full"
+  ],
+  "walk": [
+   "no-known",
+   "full"
+  ],
+  "farm": [
+   "full"
+  ]
+ },
+ "thresholds": {
+  "waiting": 1.042,
+  "new_sessions_per_s": 3.9,
+  "cookieless_share": 0.314
+ },
+ "classes": [
+  "full",
+  "no-known"
+ ],
+ "rules_accuracy": {
+  "train": 0.975,
+  "test": 0.975
+ },
+ "lgbm_accuracy": {
+  "train": 1.0,
+  "test": 0.997
+ },
+ "importance": {
+  "cookieless_share": 72.8,
+  "new_sessions_per_s": 17317.3,
+  "ips_per_cookie": 0.0,
+  "heavy_share": 373.8,
+  "commit_share": 77.6,
+  "top_session_share": 10.7,
+  "waiting": 18.2
+ }
+}
