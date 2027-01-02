@@ -3,7 +3,7 @@
   python analysis/control.py SCENARIO ...      one line per run
 switches: number of changes. wrong: decisions in the measured window where the configuration in use was not
 the best one for the current attack (controller/model/labels.json), and the human p95 meanwhile.
-recovery: seconds from a change of attack until the first-visitor p95 over 20 s is within 1.5 s
+recovery: seconds from a change of attack until the p95 of all human requests over 20 s is within 1.5 s
 (and stays there for the next 10 s).
 """
 import bisect
@@ -30,10 +30,10 @@ def phases(d, meta, t0):
     return [(t0, {"none": "none", "cookie-farm": "farm", "mixed": "mixed"}.get(c) or KINDS[(c, g["walk"], g["light"])])]
 
 
-def recovery(first, start, end):
-    """Seconds after start until the first visitors are fine again; None if they never are."""
-    at = [t for t, _ in first]
-    ok = lambda a: (lambda w: len(w) >= 5 and p95(w) <= 1500)([x for _, x in first[bisect.bisect_left(at, a):bisect.bisect_left(at, a + 20)]])
+def recovery(human, start, end):
+    """Seconds after start until people are fine again; None if they never are."""
+    at = [t for t, _ in human]
+    ok = lambda a: (lambda w: len(w) >= 5 and p95(w) <= 1500)([x for _, x in human[bisect.bisect_left(at, a):bisect.bisect_left(at, a + 20)]])
     a = start
     while a + 30 <= end:
         if ok(a) and ok(a + 10):
@@ -56,8 +56,8 @@ def main():
             now = lambda t: [k for w, k in ph if w <= t][-1] if t >= ph[0][0] else ph[0][1]
             wrong = [x for x in dec if x["ts"] / 1000 >= t0 + meta["warmup_s"] and labels.get(now(x["ts"] / 1000), x["config"]) != x["config"]]
             bad = [float(r["latency_ms"]) for r in rows if any(x["ts"] / 1000 <= float(r["sched_wall"]) < x["ts"] / 1000 + 10 for x in wrong)]
-            first = [(float(r["sched_wall"]), float(r["latency_ms"])) for r in rows if r["visitor"] == "first"]
-            rec = [(k, recovery(first, w, ph[i + 1][0] if i + 1 < len(ph) else end)) for i, (w, k) in enumerate(ph)]
+            human = [(float(r["sched_wall"]), float(r["latency_ms"])) for r in rows]
+            rec = [(k, recovery(human, w, ph[i + 1][0] if i + 1 < len(ph) else end)) for i, (w, k) in enumerate(ph)]
             used = {}
             for x in dec:
                 used[x["config"]] = used.get(x["config"], 0) + 1
