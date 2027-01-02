@@ -39,6 +39,7 @@ services:
       ANON_N: ${ANON_N:-2}
       COOKIE_M: ${COOKIE_M:-4}
       FQ_SLOTS: ${FQ_SLOTS:-4}
+      FQ_ORDER: ${FQ_ORDER:-}
       PROBATION_S: ${PROBATION_S:-600}
       ANON_SPLIT: ${ANON_SPLIT:-}
       ANON_ORDER: ${ANON_ORDER:-}

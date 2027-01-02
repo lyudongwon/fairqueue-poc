@@ -300,3 +300,48 @@ func TestSolveAhead(t *testing.T) {
 	<-done
 	cancel()
 }
+
+// FQ_ORDER=fifo: used time and lanes no longer matter, only the order of arrival (and a solved challenge).
+func TestOneLineIgnoresCost(t *testing.T) {
+	for _, one := range []bool{false, true} {
+		q := laneQueue(1)
+		q.oneLine = one
+		q.register("heavy", 2*time.Hour)
+		q.register("light", 2*time.Hour)
+		rel, _, _ := q.admit(context.Background(), reqInfo{session: "heavy", route: "src", ip: "1"})
+		rel(5 * time.Second)
+		hold, _, _ := q.admit(context.Background(), reqInfo{session: "x", route: "src", ip: "3"})
+		order := make(chan string, 4)
+		for i, w := range []reqInfo{{session: "heavy", route: "src", ip: "1"}, {session: "light", route: "src", ip: "2"},
+			{session: "new1", route: "commit", ip: "4"}, {session: "new2", route: "commit", ip: "5", pow: true}} {
+			go func() {
+				rel, _, _ := q.admit(context.Background(), w)
+				order <- w.session
+				rel(0)
+			}()
+			waitFor(t, w.session, func() bool { return q.waitingNow() == i+1 })
+		}
+		q.mu.Lock()
+		if n := len(q.queues); one && n != 1 {
+			t.Error("lanes: ", n)
+		}
+		q.mu.Unlock()
+		if !q.crowded(reqInfo{session: "new3", route: "home", ip: "6"}, 4) == one {
+			t.Error("crowded must look at the line a request would join")
+		}
+		if q.crowded(reqInfo{session: "light", route: "home", ip: "2"}, 1) && one {
+			t.Error("regulars are still never challenged")
+		}
+		hold(0)
+		got := ""
+		for range 4 {
+			got += <-order + " "
+		}
+		if one && got != "new2 heavy light new1 " {
+			t.Error("one line: ", got)
+		}
+		if !one && strings.Index(got, "light") > strings.Index(got, "heavy") {
+			t.Error("fair queue: ", got)
+		}
+	}
+}

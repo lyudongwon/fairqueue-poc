@@ -38,6 +38,7 @@ type fairQueue struct {
 	mu            sync.Mutex
 	free          int
 	probation     time.Duration
+	oneLine       bool               // FQ_ORDER=fifo: no fair queueing, everybody waits in one line in order of arrival
 	newLifo       bool               // NEW_ORDER=lifo: newest request first inside the probation pool(s)
 	ipSplit       bool               // IP_SPLIT=1: anon and probation pools are further split per client IP
 	newSplit      bool               // NEW_SPLIT=class: probation pool split into new:light / new:heavy
@@ -143,7 +144,7 @@ func (q *fairQueue) crowded(ri reqInfo, n int) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	p, _ := q.principalLocked(ri.session, ri.route, ri.ip)
-	l := q.queues[p]
+	l := q.queues[q.laneLocked(p)]
 	return q.tier[p] != 2 && l != nil && l.Len() >= n
 }
 
@@ -154,6 +155,10 @@ func (q *fairQueue) anyCrowded(ri reqInfo, n int) bool {
 	if p, _ := q.principalLocked(ri.session, ri.route, ri.ip); q.tier[p] == 2 {
 		return false
 	}
+	if q.oneLine {
+		l := q.queues["line"]
+		return l != nil && l.Len() >= n
+	}
 	for _, r := range routes {
 		for _, pre := range []string{"new:", "walk:"} {
 			if l := q.queues[pre+r.name]; l != nil && l.Len() >= n {
@@ -162,6 +167,14 @@ func (q *fairQueue) anyCrowded(ri reqInfo, n int) bool {
 		}
 	}
 	return false
+}
+
+// laneLocked is the queue that requests of principal p wait in.
+func (q *fairQueue) laneLocked(p string) string {
+	if q.oneLine {
+		return "line"
+	}
+	return p
 }
 
 func (q *fairQueue) bigBlockedLocked() bool {
@@ -324,10 +337,11 @@ func (q *fairQueue) admit(ctx context.Context, ri reqInfo) (func(time.Duration),
 	}
 	q.seq++
 	w := &fqWaiter{ch: make(chan struct{}), principal: p, est: est, seq: q.seq, heavy: heavy, big: big, pow: ri.pow}
-	l := q.queues[p]
+	lane := q.laneLocked(p)
+	l := q.queues[lane]
 	if l == nil {
 		l = list.New()
-		q.queues[p] = l
+		q.queues[lane] = l
 	}
 	var el *list.Element
 	if w.pow { // a solved challenge moves this request to the front of its own lane, behind earlier solvers
