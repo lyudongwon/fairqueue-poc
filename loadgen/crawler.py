@@ -160,6 +160,9 @@ async def obtain_cookies(client, n, rng):
 
 SOLVE = os.environ.get("CRAWLER_SOLVE", "") not in ("", "0")  # solve challenges, as slowly as a person's browser (1-2 s each)
 FAST = os.environ.get("CRAWLER_SOLVE", "") == "fast"  # a native solver: milliseconds (12 bits), no limit
+# seconds per challenge: a person's browser speed, or "native": a native solver (about 4x faster per core) against a
+# challenge made hard enough to take a browser 1-2 s. The challenge itself stays at 12 bits; only the time is simulated.
+SOLVE_S = (0.25, 0.5) if os.environ.get("CRAWLER_SOLVE", "") == "native" else (1, 2)
 POW_CORES = asyncio.Semaphore(int(os.environ.get("CRAWLER_CORES", "4")))  # this many at the same time
 
 
@@ -167,7 +170,7 @@ async def work(rng, limit=10):
     """Time it takes this crawler to solve one challenge."""
     if not FAST:
         async with POW_CORES:
-            await asyncio.sleep(min(rng.uniform(1, 2), limit))
+            await asyncio.sleep(min(rng.uniform(*SOLVE_S), limit))
 
 
 AHEAD = {}  # cookie -> answer solved ahead, None while solving (POW_AHEAD=1)
