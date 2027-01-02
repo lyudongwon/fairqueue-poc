@@ -37,6 +37,7 @@ KNOWN = int(os.environ.get("HUMAN_KNOWN", "0"))  # with FIRSTVISIT: the first KN
 KEEP = os.environ.get("HUMAN_KEEP", "1") not in ("", "0")  # first visitors keep cookies from any response; 0 = old behaviour (302 only)
 POP = os.environ.get("HUMAN_POP", "")  # "" = old page choice; else % of page views that go to urlpool/popular.txt
 SOLVE = os.environ.get("HUMAN_SOLVE", "1") not in ("", "0")  # solve the gateway's challenges (POW=1), taking 1-2 s each
+ENTRY = os.environ.get("HUMAN_ENTRY", "")  # "" = every visitor starts at home; "random" = first visitors start on any page type (search links)
 SID = "fq_sid"  # the gateway's bounce cookie (BOUNCE=1); handled by hand because the jar drops dotless hosts
 CYCLE = ["home", "src", "commits", "commit"]
 WALL_OFFSET = time.time() - time.monotonic()
@@ -58,12 +59,15 @@ class User:
         self.first = FIRSTVISIT and idx >= KNOWN
         self.ahead = {}  # visitor -> (answer cookie, solved at) or None while the browser is still solving
         self.solving = set()  # background tasks
+        self.entry, self.start = random.Random(f"entry{SEED}-{idx}"), {}  # visitor -> where its visit starts
         if COOKIELESS or self.first:  # a human with no session cookie: indistinguishable from a cookieless crawler by identity
             self.client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
 
     def next_url(self):
         route = CYCLE[self.step % len(CYCLE)]
         gen = self.step // len(CYCLE)  # a new visitor every full cycle
+        if ENTRY == "random" and self.first:
+            route = CYCLE[(self.step + self.start.setdefault(gen, self.entry.randrange(len(CYCLE)))) % len(CYCLE)]
         self.step += 1
         if POP:
             if self.rng.random() * 100 < float(POP):

@@ -75,7 +75,7 @@ func TestConfigureKeepsCostsAndLanes(t *testing.T) {
 	}
 	sess := q.sessCost["old"]
 	q.mu.Unlock()
-	if err := ctl.apply(ctl.presets["all"], "all"); err != nil { // age alone no longer makes a regular
+	if err := ctl.apply(ctl.presets["full"], "full"); err != nil { // age alone no longer makes a regular
 		t.Fatal(err)
 	}
 	q.mu.Lock()
@@ -202,10 +202,10 @@ func TestConfigEndpointAndLiveCache(t *testing.T) {
 
 func TestPilotNeedsThreeEqualVotes(t *testing.T) {
 	ctl := newControl(laneQueue(4), ctlBase())
-	ctl.apply(ctl.presets["all"], "all")
+	ctl.apply(ctl.presets["full"], "full")
 	var a verdict
 	var err error
-	p := &pilot{ctl: ctl, fixed: "all", need: 3, minConf: .6, ask: func(metrics) (verdict, error) { return a, err }}
+	p := &pilot{ctl: ctl, fixed: "full", need: 3, minConf: .6, ask: func(metrics) (verdict, error) { return a, err }}
 	try := func(cfg string, conf float64, e error, want string, switched bool) {
 		t.Helper()
 		a, err = verdict{cfg, conf}, e
@@ -213,16 +213,16 @@ func TestPilotNeedsThreeEqualVotes(t *testing.T) {
 			t.Fatalf("%+v, want %s switched=%v", d, want, switched)
 		}
 	}
-	try("base", 1, nil, "all", false)
-	try("base", 1, nil, "all", false)
-	try("all", 1, nil, "all", false) // streak broken
-	try("base", 1, nil, "all", false)
-	try("base", 1, nil, "all", false)
+	try("base", 1, nil, "full", false)
+	try("base", 1, nil, "full", false)
+	try("full", 1, nil, "full", false) // streak broken
+	try("base", 1, nil, "full", false)
+	try("base", 1, nil, "full", false)
 	try("base", 1, nil, "base", true)
 	try("base", 1, nil, "base", false)
 	try("base", .5, nil, "base", false) // not sure enough: a vote for the fixed configuration
 	try("nope", 1, nil, "base", false)  // unknown: same
-	try("base", 1, errors.New("down"), "all", true)
+	try("base", 1, errors.New("down"), "full", true)
 }
 
 func TestMonitorWindow(t *testing.T) {

@@ -70,6 +70,13 @@ services:
       - ./results:/app/results
     depends_on: [gitea]
 
+  controller:
+    build: ./controller
+    cpuset: "11"
+    environment:
+      CONTROLLER: ${CONTROLLER:-rules}
+    profiles: ["run"]
+
   human:
     build: ./loadgen
     cpuset: "6"
@@ -91,6 +98,7 @@ services:
       HUMAN_SOLVE: ${HUMAN_SOLVE:-1}
       HUMAN_KEEP: ${HUMAN_KEEP:-1}
       HUMAN_POP: ${HUMAN_POP:-}
+      HUMAN_ENTRY: ${HUMAN_ENTRY:-}
     volumes:
       - ./:/app
     profiles: ["run"]

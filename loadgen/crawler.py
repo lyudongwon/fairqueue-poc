@@ -159,7 +159,15 @@ async def obtain_cookies(client, n, rng):
 
 
 SOLVE = os.environ.get("CRAWLER_SOLVE", "") not in ("", "0")  # solve challenges, as slowly as a person's browser (1-2 s each)
+FAST = os.environ.get("CRAWLER_SOLVE", "") == "fast"  # a native solver: milliseconds (12 bits), no limit
 POW_CORES = asyncio.Semaphore(int(os.environ.get("CRAWLER_CORES", "4")))  # this many at the same time
+
+
+async def work(rng, limit=10):
+    """Time it takes this crawler to solve one challenge."""
+    if not FAST:
+        async with POW_CORES:
+            await asyncio.sleep(min(rng.uniform(1, 2), limit))
 
 
 AHEAD = {}  # cookie -> answer solved ahead, None while solving (POW_AHEAD=1)
@@ -173,8 +181,7 @@ def solve_ahead(r, cookie, rng):
         return
 
     async def solve():
-        async with POW_CORES:
-            await asyncio.sleep(rng.uniform(1, 2))
+        await work(rng)
         AHEAD[cookie] = pow_answer(ch)
 
     AHEAD[cookie] = None
@@ -191,8 +198,7 @@ async def fetch(client, url, headers, rng, deadline):
     if r.status_code != 302 or not ch:
         return r
     if SOLVE:
-        async with POW_CORES:
-            await asyncio.sleep(min(rng.uniform(1, 2), left()))
+        await work(rng, left())
         extra = pow_answer(ch)
     else:
         extra = "fq_ch=" + ch.split(";")[0]
@@ -216,8 +222,11 @@ async def worker(i, client, pools, rng, t0, deadline, rows, rings):
         start = time.monotonic()
         status = ""
         try:
-            if cookie and AHEAD.get(cookie):  # one answer, one request
-                r = await fetch(client, url, {**headers, "Cookie": f"{cookie}; {AHEAD.pop(cookie)}"}, rng, deadline)
+            if cookie and AHEAD.get(cookie):  # one answer, one request; kept if the gateway did not need it
+                spare = AHEAD.pop(cookie)
+                r = await fetch(client, url, {**headers, "Cookie": f"{cookie}; {spare}"}, rng, deadline)
+                if r.status_code == 200 and "fq_pow=;" not in ", ".join(r.headers.get_list("set-cookie")):
+                    AHEAD.setdefault(cookie, spare)
             else:
                 r = await fetch(client, url, headers, rng, deadline)
             solve_ahead(r, cookie, rng)
