@@ -1,7 +1,7 @@
 # 상태
 
-- 지금 단계: 3단계. `scripts/stage21.sh`(미리 풀기) 준비
-- 누적 실행: 147 / 300 (stage21이 26회 더함)
+- 지금 단계: 3단계 검사 중
+- 누적 실행: 173 / 300
 - 브랜치: `exp/adaptive` (`master` fe3f8aa에서 만듦)
 - 시작할 때 남아 있던 `raw/gateway.jsonl`: 107개
 
